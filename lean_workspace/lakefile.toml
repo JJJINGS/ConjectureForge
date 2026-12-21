@@ -1,0 +1,6 @@
+name = "ConjectureForge"
+version = "0.1.0"
+defaultTargets = ["ConjectureForge"]
+
+[[lean_lib]]
+name = "ConjectureForge"

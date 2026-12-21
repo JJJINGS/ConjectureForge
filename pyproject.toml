@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "conjecture-forge"
+version = "0.1.0"
+description = "Frugal Open-Conjecture & Lean 4 Formal Proof Framework (Multi-API + Official CLI Login + MCP)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "ConjectureForge Contributors"}
+]
+dependencies = [
+    "click>=8.0",
+    "rich>=13.0",
+    "requests>=2.28",
+    "sympy>=1.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+
+[project.scripts]
+cforge = "conjecture_forge.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["conjecture_forge*"]
