@@ -994,6 +994,44 @@
       background: var(--surface-subtle);
       font-weight: 600;
     }
+    .md-prose ol {
+      padding-left: 20px;
+      margin: 8px 0;
+    }
+    .md-prose ol li {
+      margin-bottom: 5px;
+    }
+    .math-inline {
+      font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", Georgia, serif;
+      font-size: 1.04em;
+      padding: 0 1px;
+    }
+    .math-display {
+      font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", Georgia, serif;
+      font-size: 1.08em;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 10px 0;
+      text-align: center;
+      overflow-x: auto;
+    }
+    table.math-matrix {
+      display: inline-table;
+      border-collapse: collapse;
+      vertical-align: middle;
+      margin: 0 4px;
+      border-left: 1.8px solid var(--text);
+      border-right: 1.8px solid var(--text);
+      border-radius: 6px;
+    }
+    table.math-matrix td {
+      border: none !important;
+      padding: 2px 8px !important;
+      text-align: center !important;
+      background: transparent !important;
+    }
 
     /* Modal & Toast */
     .modal-mask {
@@ -2421,9 +2459,64 @@
     return h;
   }
 
+  function formatLatexFragment(tex) {
+    let s = tex.trim();
+
+    // Render \begin{pmatrix} ... \end{pmatrix} as crisp mathematical bracketed matrix
+    s = s.replace(/\\begin\{pmatrix\}([\s\S]*?)\\end\{pmatrix\}/g, (_, body) => {
+      const rows = body.trim().split(/\\\\/).map(r => r.trim()).filter(Boolean);
+      const trs = rows.map(r => {
+        const cols = r.split('&').map(c => `<td>${formatLatexFragment(c)}</td>`).join('');
+        return `<tr>${cols}</tr>`;
+      }).join('');
+      return `<table class="math-matrix">${trs}</table>`;
+    });
+
+    // Extract nested matrices temporarily before escaping remaining HTML chars
+    const matPlaceholders = [];
+    s = s.replace(/<table class="math-matrix">[\s\S]*?<\/table>/g, m => {
+      const i = matPlaceholders.length;
+      matPlaceholders.push(m);
+      return `@@MAT_${i}@@`;
+    });
+
+    s = escapeHtml(s);
+    s = s.replace(/\\text\{([^}]*)\}/g, '<span style="font-family:inherit;font-style:normal">$1</span>');
+    s = s.replace(/\\operatorname\{([^}]*)\}/g, '<span style="font-style:normal">$1</span>');
+    s = s.replace(/\\pmod\{([^}]*)\}/g, ' (mod $1)');
+    s = s.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)');
+    s = s.replace(/\\sqrt\{([^}]*)\}/g, '√($1)');
+    s = s.replace(/\\mathbb\{Z\}/g, 'ℤ').replace(/\\mathbb\{N\}/g, 'ℕ')
+         .replace(/\\mathbb\{Q\}/g, 'ℚ').replace(/\\mathbb\{R\}/g, 'ℝ');
+
+    const symMap = [
+      [/\\forall\b/g, '∀'], [/\\exists\b/g, '∃'], [/\\neg\b/g, '¬'],
+      [/\\in\b/g, '∈'], [/\\notin\b/g, '∉'], [/\\le\b/g, '≤'], [/\\leq\b/g, '≤'],
+      [/\\ge\b/g, '≥'], [/\\geq\b/g, '≥'], [/\\neq\b/g, '≠'], [/\\ne\b/g, '≠'],
+      [/\\equiv\b/g, '≡'], [/\\approx\b/g, '≈'], [/\\implies\b/g, '⟹'],
+      [/\\mapsto\b/g, '↦'], [/\\to\b/g, '→'], [/\\dots\b/g, '…'], [/\\ldots\b/g, '…'],
+      [/\\cdot\b/g, '·'], [/\\times\b/g, '×'], [/\\blacksquare\b/g, '∎'],
+      [/\\lfloor\b/g, '⌊'], [/\\rfloor\b/g, '⌋'],
+      [/\\bigl\(/g, '('], [/\\bigr\)/g, ')'], [/\\left\(/g, '('], [/\\right\)/g, ')'],
+      [/\\det\b/g, 'det'], [/\\Delta\b/g, 'Δ'], [/\\pi\b/g, 'π'],
+      [/\\\{/g, '{'], [/\\\}/g, '}'], [/\\,/g, ' '], [/\\quad\b/g, '   '], [/\\\s/g, ' '],
+    ];
+    symMap.forEach(([re, rep]) => { s = s.replace(re, rep); });
+
+    // Superscripts & subscripts
+    s = s.replace(/\^\{([^}]+)\}/g, '<sup>$1</sup>');
+    s = s.replace(/\^([0-9a-zA-Z])/g, '<sup>$1</sup>');
+    s = s.replace(/\_\{([^}]+)\}/g, '<sub>$1</sub>');
+    s = s.replace(/\_([0-9a-zA-Z])/g, '<sub>$1</sub>');
+
+    matPlaceholders.forEach((m, i) => { s = s.replace(`@@MAT_${i}@@`, m); });
+    return s;
+  }
+
   function renderMarkdown(md) {
     if (!md) return '';
     const blocks = [];
+    // 1. Protect fenced code blocks
     let text = md.replace(/```([a-zA-Z0-9_]*)\n([\s\S]*?)```/g, (_, lang, body) => {
       const idx = blocks.length;
       const inner = lang.startsWith('lean') ? highlightLean(body) : escapeHtml(body);
@@ -2431,20 +2524,34 @@
       return `@@CB_${idx}@@`;
     });
 
+    // 2. Protect display math $$...$$ (supports multi-line equations & matrices!)
+    text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, tex) => {
+      const idx = blocks.length;
+      blocks.push(`<div class="math-display">${formatLatexFragment(tex)}</div>`);
+      return `\n@@CB_${idx}@@\n`;
+    });
+
     const lines = text.split('\n');
     const out = [];
-    let inList = false;
+    let inUl = false;
+    let inOl = false;
     let inTable = false;
+
+    const closeListsAndTable = () => {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (inOl) { out.push('</ol>'); inOl = false; }
+      if (inTable) { out.push('</tbody></table>'); inTable = false; }
+    };
 
     for (const line of lines) {
       if (/^@@CB_\d+@@$/.test(line.trim())) {
-        if (inList) { out.push('</ul>'); inList = false; }
-        if (inTable) { out.push('</tbody></table>'); inTable = false; }
+        closeListsAndTable();
         out.push(line.trim());
         continue;
       }
       if (line.startsWith('|') && line.endsWith('|')) {
-        if (inList) { out.push('</ul>'); inList = false; }
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        if (inOl) { out.push('</ol>'); inOl = false; }
         const cells = line.split('|').slice(1, -1).map(c => inlineFmt(c.trim()));
         if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
         if (!inTable) {
@@ -2459,26 +2566,32 @@
         inTable = false;
       }
 
+      const olMatch = line.trim().match(/^(\d+)\.\s+(.*)$/);
       if (line.startsWith('# ')) {
-        if (inList) { out.push('</ul>'); inList = false; }
+        closeListsAndTable();
         out.push(`<h1>${inlineFmt(line.slice(2))}</h1>`);
       } else if (line.startsWith('## ')) {
-        if (inList) { out.push('</ul>'); inList = false; }
+        closeListsAndTable();
         out.push(`<h2>${inlineFmt(line.slice(3))}</h2>`);
       } else if (line.startsWith('### ')) {
-        if (inList) { out.push('</ul>'); inList = false; }
+        closeListsAndTable();
         out.push(`<h3>${inlineFmt(line.slice(4))}</h3>`);
       } else if (line.trim().startsWith('- ')) {
-        if (!inList) { out.push('<ul>'); inList = true; }
+        if (inOl) { out.push('</ol>'); inOl = false; }
+        if (!inUl) { out.push('<ul>'); inUl = true; }
         out.push(`<li>${inlineFmt(line.trim().slice(2))}</li>`);
+      } else if (olMatch) {
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        if (!inOl) { out.push('<ol>'); inOl = true; }
+        out.push(`<li>${inlineFmt(olMatch[2])}</li>`);
       } else if (!line.trim()) {
-        if (inList) { out.push('</ul>'); inList = false; }
+        closeListsAndTable();
       } else {
+        closeListsAndTable();
         out.push(`<p>${inlineFmt(line)}</p>`);
       }
     }
-    if (inList) out.push('</ul>');
-    if (inTable) out.push('</tbody></table>');
+    closeListsAndTable();
 
     let html = out.join('\n');
     blocks.forEach((b, i) => { html = html.replace(`@@CB_${i}@@`, b); });
@@ -2486,9 +2599,22 @@
   }
 
   function inlineFmt(s) {
-    return escapeHtml(s)
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    // Protect inline code `...` and inline math `$...$` before HTML escaping
+    const spans = [];
+    let tmp = s.replace(/`([^`]+)`/g, (_, code) => {
+      const i = spans.length;
+      spans.push(`<code>${escapeHtml(code)}</code>`);
+      return `@@INL_${i}@@`;
+    });
+    tmp = tmp.replace(/\\\$/g, '&#36;');
+    tmp = tmp.replace(/\$([^$\n]+?)\$/g, (_, tex) => {
+      const i = spans.length;
+      spans.push(`<span class="math-inline">${formatLatexFragment(tex)}</span>`);
+      return `@@INL_${i}@@`;
+    });
+    let h = escapeHtml(tmp).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    spans.forEach((sp, i) => { h = h.replace(`@@INL_${i}@@`, sp); });
+    return h;
   }
 
   checkInitialSession();

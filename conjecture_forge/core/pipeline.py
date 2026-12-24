@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional
 from conjecture_forge.benchmarks.zw_sun import ConjectureItem, get_benchmark
 from conjecture_forge.cas.explorer import CASExplorer, CASReport
 from conjecture_forge.config import BudgetPolicy, ForgeConfig
+from conjecture_forge.core.explainer import ProofExplainer
 from conjecture_forge.core.prompts import (
     STATIC_SYSTEM_PROMPT,
     build_disproof_prompt,
@@ -50,6 +51,7 @@ class PipelineOutcome:
     ledger: Dict[str, Any]
     lean_artifact_path: str
     report_path: str
+    natural_language_proof: str = ""
     report_markdown: str = ""
     elapsed_ms: int = 0
     stage_logs: List[str] = field(default_factory=list)
@@ -85,6 +87,7 @@ class ConjecturePipeline:
         self.zero_cost = ZeroCostTacticEngine(self.verifier)
         self.auditor = SpecAuditor(self.verifier)
         self.cas = CASExplorer(timeout_sec=self.cfg.cas_timeout_sec)
+        self.explainer = ProofExplainer()
         self.override_provider = override_provider
         self.override_budget = override_budget
         self.on_event = on_event
@@ -264,6 +267,7 @@ class ConjecturePipeline:
                         router=router,
                         logs=logs,
                         citation=bench.citation if bench else "Custom Conjecture",
+                        bench=bench,
                     )
 
         # =====================================================================
@@ -444,8 +448,22 @@ class ConjecturePipeline:
         router: FrugalModelRouter,
         logs: List[str],
         citation: str,
+        bench: Optional[ConjectureItem] = None,
     ) -> PipelineOutcome:
         clean_final_code = redact_secrets(final_code.strip(), self.cfg.api_keys.values()) + "\n"
+
+        self._emit(logs, "STAGE 5 [NL]", "Synthesizing natural-language mathematical proof / disproof...")
+        nl_proof = self.explainer.synthesize(
+            statement=statement,
+            verdict=verdict,
+            final_lean_code=clean_final_code,
+            cas_report=cas_report,
+            ver_res=ver_res,
+            router=router,
+            bench=bench,
+            bounded_n=min(self.cfg.bounded_certificate_n, 60),
+        )
+        nl_proof = redact_secrets(nl_proof, self.cfg.api_keys.values())
 
         if self.cfg.isolated_tenant_mode and self.cfg.tenant_user_id:
             # Multi-tenant Web isolation: write artifacts ONLY inside this user's 0700 private tenant directory!
@@ -490,6 +508,7 @@ class ConjecturePipeline:
             audit_res=audit_res,
             router=router,
             lean_path=display_lean_path,
+            nl_proof=nl_proof,
             logs=logs,
         )
         report_md = redact_secrets(raw_report_md, self.cfg.api_keys.values())
@@ -526,6 +545,7 @@ class ConjecturePipeline:
             ledger=asdict(led),
             lean_artifact_path=public_lean_ref,
             report_path=public_report_ref,
+            natural_language_proof=nl_proof,
             report_markdown=report_md,
             elapsed_ms=elapsed_ms,
             stage_logs=logs,
@@ -553,6 +573,7 @@ class ConjecturePipeline:
         audit_res: AuditResult,
         router: FrugalModelRouter,
         lean_path: Path,
+        nl_proof: str,
         logs: List[str],
     ) -> str:
         led = router.ledger
@@ -571,10 +592,13 @@ class ConjecturePipeline:
 - **Final Verdict**: **`{verdict}`**
 - **Verified Lean 4 Artifact**: `{lean_path}`
 
-## 1. Problem Statement
+## 1. Problem Statement / 命题陈述
 {statement}
 
-## 2. Stage 2 CAS Exploration & Counterexample Hunt
+## 2. Natural-Language Mathematical Proof or Disproof / 自然语言数学证明与证伪
+{nl_proof}
+
+## 3. Stage 2 CAS Exploration & Counterexample Hunt / 计算机代数探测
 - **Status**: `{cas_report.status}`
 - **Summary**: {cas_report.summary}
 - **Range Tested**: `{cas_report.bound_tested}` (`{cas_report.checked_count}` cases, `{cas_report.elapsed_ms} ms`)
@@ -583,7 +607,7 @@ class ConjecturePipeline:
 ### Discovered Mathematical Clues
 {clues_md}
 
-## 3. Stage 5 Lean 4 Kernel & Axiom Audit (`#print axioms`)
+## 4. Stage 5 Lean 4 Kernel & Axiom Audit (`#print axioms`)
 - **Compilation Passed**: `{ver_res.ok}`
 - **Zero `sorry` (`sorryAx`-free)**: `{not ver_res.has_sorry}`
 - **Spec Auditor Passed**: `{audit_res.passed}` {f"(Issues: {audit_res.issues})" if audit_res.issues else ""}
@@ -591,12 +615,12 @@ class ConjecturePipeline:
 ### Kernel Axiom Footprint
 {axiom_lines}
 
-## 4. Verified Lean 4 Source Code
+## 5. Verified Lean 4 Source Code
 ```lean
 {final_code.strip()}
 ```
 
-## 5. Frugal Quota & Cost Ledger
+## 6. Frugal Quota & Cost Ledger
 | Metric | Value |
 | :--- | :--- |
 | **LLM Requests Used** | `{led.requests_used} / {router.budget.max_requests}` |
@@ -606,6 +630,6 @@ class ConjecturePipeline:
 | **Estimated API Spend (USD)** | `${led.cost_usd:.5f} / ${router.budget.max_cost_usd:.2f}` |
 | **Wall-Clock Time** | `{router.elapsed_sec():.2f}s / {router.budget.max_time_sec}s` |
 
-## 6. Execution Trace
+## 7. Execution Trace
 {logs_md}
 """

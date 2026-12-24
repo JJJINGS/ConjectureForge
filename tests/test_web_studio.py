@@ -166,6 +166,9 @@ def test_cross_tenant_isolation_and_aes_gcm_zero_leak(multi_tenant_env) -> None:
     alice_run_id = alice_outcome["run_id"]
     assert alice_outcome["verdict"] == "DISPROVED_BY_LEAN_KERNEL"
     assert "sun_1211_1588_sqrt_variant_disproved" in alice_outcome["final_lean_code"]
+    assert "3 \\times 7" in alice_outcome["natural_language_proof"]
+    assert "\\blacksquare" in alice_outcome["natural_language_proof"]
+    assert "自然语言数学证明与证伪" in alice_outcome["report_markdown"]
 
     # 2. Bob registers a completely separate account on the same public server
     bob = requests.Session()

@@ -164,8 +164,10 @@ def test_end_to_end_zhi_wei_sun_suite(bench_id: str, expected_verdict: str) -> N
     assert outcome.verification["has_sorry"] is False
     assert outcome.verification["axiom_clean"] is True
     assert outcome.audit["passed"] is True
-    assert Path(outcome.lean_artifact_path).exists()
-    assert Path(outcome.report_path).exists()
+    assert len(outcome.natural_language_proof.strip()) > 80
+    assert "自然语言数学证明与证伪" in outcome.report_markdown
+    assert Path(outcome.lean_artifact_path).exists() or Path(PROJECT_ROOT / outcome.lean_artifact_path).exists()
+    assert Path(outcome.report_path).exists() or Path(PROJECT_ROOT / outcome.report_path).exists()
 
 
 def test_mcp_server_and_integrations() -> None:

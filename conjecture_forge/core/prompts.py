@@ -102,3 +102,37 @@ Instructions:
 - Start with `import ConjectureForge.Prelude` and `open ConjectureForge`.
 - Instantiate the universal quantifier at the counterexample witness and discharge finite checks with `decide` / `omega` / `existsLeBool_false_iff`.
 - Output ONLY one complete ```lean ... ``` block with zero `sorry`."""
+
+
+def build_nl_explanation_prompt(
+    conjecture_text: str,
+    verdict: str,
+    verified_lean_code: str,
+    cas_brief: str,
+    prefer_zh: bool = True,
+) -> str:
+    lang_rule = (
+        "Write in clear, rigorous academic Chinese (中文数学论文风格) with standard LaTeX math (`$...$` and `$$...$$`)."
+        if prefer_zh
+        else "Write in clear, rigorous academic English with standard LaTeX math (`$...$` and `$$...$$`)."
+    )
+    return f"""Translate the following machine-verified Lean 4 result and CAS findings into a rigorous, self-contained **Natural-Language Mathematical Proof or Disproof**.
+
+Problem / Conjecture:
+{conjecture_text}
+
+Verified Verdict: {verdict}
+
+CAS Findings:
+{cas_brief}
+
+Kernel-Verified Lean 4 Code:
+```lean
+{verified_lean_code}
+```
+
+Requirements:
+1. {lang_rule}
+2. Explain the **pure mathematics** step by step (definitions, lemmas, algebraic identities, induction, or explicit counterexample verification with prime factorizations). Do NOT merely describe Lean syntax/tactics (`omega`, `decide`); explain WHY each mathematical step holds.
+3. If `DISPROVED_BY_LEAN_KERNEL`, explicitly state the counterexample witness, verify every case/bound arithmetically, and conclude why the universal claim is false.
+4. Keep it concise (150–400 words) and end a complete proof or disproof with `$\\blacksquare$`."""
