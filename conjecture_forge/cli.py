@@ -493,6 +493,26 @@ def cmd_mcp() -> None:
     server.serve_forever()
 
 
+@main.command("setup-oauth-clis")
+def cmd_setup_oauth_clis() -> None:
+    """Install official Google Gemini, OpenAI Codex, and Anthropic Claude Code CLIs for 1-click Web OAuth sign-in."""
+    from conjecture_forge.providers.clients import _augmented_path
+
+    env = {"PATH": _augmented_path(), "HOME": str(Path.home())}
+    npm_bin = Path.home() / ".local" / "node" / "bin" / "npm"
+    npm_cmd = str(npm_bin) if npm_bin.exists() else "npm"
+    console.print("[cyan]Installing @google/gemini-cli, @openai/codex, and @anthropic-ai/claude-code...[/cyan]")
+    rc = subprocess.run(
+        [npm_cmd, "install", "-g", "@google/gemini-cli", "@openai/codex", "@anthropic-ai/claude-code"],
+        env=env,
+        check=False,
+    ).returncode
+    if rc == 0:
+        console.print("[green]All 3 official OAuth CLIs installed! 1-click Web Sign-In is ready in `./cforge web`.[/green]")
+    else:
+        raise click.ClickException("npm install failed — ensure Node.js >= 20 is installed first.")
+
+
 @main.command("web")
 @click.option("--host", default="0.0.0.0", show_default=True, help="Bind address (0.0.0.0 allows public/LAN multi-user login).")
 @click.option("--port", type=int, default=7860, show_default=True, help="HTTP port for ConjectureForge Web Studio.")

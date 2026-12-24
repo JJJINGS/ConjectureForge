@@ -9,8 +9,10 @@ import subprocess
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 from conjecture_forge.config import ForgeConfig
@@ -76,13 +78,30 @@ def compute_cost_usd(
     )
 
 
+def _augmented_path() -> str:
+    base_path = os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")
+    extras = [
+        str(Path.home() / ".local" / "node" / "bin"),
+        str(Path.home() / ".npm-global" / "bin"),
+        str(Path.home() / ".local" / "bin"),
+    ]
+    parts = base_path.split(":")
+    for e in reversed(extras):
+        if e not in parts and os.path.isdir(e):
+            parts.insert(0, e)
+    return ":".join(parts)
+
+
 def _build_cli_subprocess_env(cfg: ForgeConfig) -> Dict[str, str]:
     """Builds a clean subprocess environment for official CLIs, enforcing per-tenant HOME isolation in Web mode."""
+    aug_path = _augmented_path()
     if not cfg.isolated_tenant_mode:
-        return os.environ.copy()
+        env = os.environ.copy()
+        env["PATH"] = aug_path
+        return env
     # Strip all host secrets; bind HOME strictly to the authenticated user's 0700 tenant directory!
     safe_env = {
-        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "PATH": aug_path,
         "LANG": os.environ.get("LANG", "C.UTF-8"),
         "NO_COLOR": "1",
     }
@@ -181,6 +200,39 @@ def invoke_provider(
     return resp
 
 
+def _refresh_google_oauth_if_needed(bundle: Dict[str, Any]) -> str:
+    access_token = str(bundle.get("access_token") or "")
+    expires_at = float(bundle.get("expires_at") or 0.0)
+    refresh_token = str(bundle.get("refresh_token") or "")
+    client_id = str(bundle.get("client_id") or "")
+    client_secret = str(bundle.get("client_secret") or "")
+    if access_token and (not expires_at or time.time() < expires_at - 60):
+        return access_token
+    if not (refresh_token and client_id and client_secret):
+        return access_token
+    form_bytes = urllib.parse.urlencode(
+        {
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "refresh_token": refresh_token,
+            "grant_type": "refresh_token",
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        "https://oauth2.googleapis.com/token",
+        data=form_bytes,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    new_tok = str(data.get("access_token") or access_token)
+    bundle["access_token"] = new_tok
+    if data.get("expires_in"):
+        bundle["expires_at"] = time.time() + float(data["expires_in"])
+    return new_tok
+
+
 def _invoke_gemini_rest(
     spec: ProviderSpec,
     cfg: ForgeConfig,
@@ -196,11 +248,24 @@ def _invoke_gemini_rest(
     api_key = resolve_api_key(spec, cfg)
     if not api_key:
         raise ProviderInvocationError(
-            "Missing Gemini API key. Set `GEMINI_API_KEY`, run `cforge auth set-key gemini <KEY>`, "
-            "or switch to `--provider gemini-login` to use your Gemini Pro account login via Gemini CLI."
+            "Missing Gemini credential. Sign in with Google OAuth, use `gemini-login`, or set a Gemini API key."
         )
     base = resolve_base_url(spec, cfg)
-    url = f"{base}/models/{model}:generateContent?key={api_key}"
+    headers: Dict[str, str] = {}
+
+    # Support both standard AI Studio API Keys (`AIza...`) AND Google OAuth 2.0 Bearer tokens (`ya29...` / JSON bundle)
+    if api_key.startswith("{") and '"google_oauth"' in api_key:
+        bundle = json.loads(api_key)
+        bearer = _refresh_google_oauth_if_needed(bundle)
+        url = f"{base}/models/{model}:generateContent"
+        headers["Authorization"] = f"Bearer {bearer}"
+    elif api_key.startswith("ya29.") or api_key.startswith("oauth_bearer:"):
+        bearer = api_key.split("oauth_bearer:", 1)[-1].strip()
+        url = f"{base}/models/{model}:generateContent"
+        headers["Authorization"] = f"Bearer {bearer}"
+    else:
+        url = f"{base}/models/{model}:generateContent?key={api_key}"
+
     payload: Dict[str, Any] = {
         "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
         "generationConfig": {
@@ -211,7 +276,7 @@ def _invoke_gemini_rest(
     if system_prompt:
         payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
 
-    data = _http_post_json(url, headers={}, payload=payload, timeout=timeout_sec)
+    data = _http_post_json(url, headers=headers, payload=payload, timeout=timeout_sec)
     candidates = data.get("candidates") or []
     if not candidates:
         raise ProviderInvocationError(f"Gemini API returned no candidates: {json.dumps(data)[:400]}")

@@ -315,8 +315,9 @@ def find_cli_binary(spec: ProviderSpec, cfg: ForgeConfig) -> Optional[str]:
     found = shutil.which(spec.cli_binary)
     if found:
         return found
-    # Check common user-local npm / bin locations
+    # Check common user-local npm / node / bin locations
     extra_dirs = [
+        Path.home() / ".local" / "node" / "bin",
         Path.home() / ".npm-global" / "bin",
         Path.home() / ".local" / "bin",
         Path.home() / "bin",
@@ -332,33 +333,35 @@ def find_cli_binary(spec: ProviderSpec, cfg: ForgeConfig) -> Optional[str]:
     return None
 
 
+def is_cli_authenticated(spec: ProviderSpec, cfg: ForgeConfig) -> bool:
+    """Checks whether the active user/tenant sandbox actually holds valid OAuth credentials for `spec`."""
+    home = Path(cfg.tenant_home) if (cfg.isolated_tenant_mode and cfg.tenant_home) else Path.home()
+    if spec.protocol == "gemini_cli":
+        gdir = home / ".gemini"
+        return any((gdir / f).exists() and (gdir / f).stat().st_size > 10 for f in ("oauth_creds.json", "google_accounts.json"))
+    if spec.protocol == "codex_cli":
+        af = home / ".codex" / "auth.json"
+        return af.exists() and af.stat().st_size > 10
+    if spec.protocol == "claude_cli":
+        candidates = [
+            home / ".claude" / ".credentials.json",
+            home / ".claude.json",
+        ]
+        for c in candidates:
+            if c.exists() and c.stat().st_size > 20:
+                txt = c.read_text(encoding="utf-8", errors="ignore")
+                if "oauthAccount" in txt or "accessToken" in txt or "claudeAiOauth" in txt:
+                    return True
+        return False
+    return False
+
+
 def check_cli_auth_hint(spec: ProviderSpec, cfg: ForgeConfig) -> tuple[bool, str]:
     """Non-intrusive check whether an official login CLI appears installed & has session state in the active home."""
     binary = find_cli_binary(spec, cfg)
     if not binary:
         return False, f"`{spec.cli_binary}` CLI not installed (`{spec.cli_install_cmd}`)"
 
-    # In multi-tenant mode, inspect ONLY this user's isolated 0700 tenant sandbox home, NEVER host owner's home!
-    home = Path(cfg.tenant_home) if (cfg.isolated_tenant_mode and cfg.tenant_home) else Path.home()
-    if spec.protocol == "gemini_cli":
-        gdir = home / ".gemini"
-        oauth_files = [
-            gdir / "oauth_creds.json",
-            gdir / "google_accounts.json",
-        ]
-        if any(p.exists() for p in oauth_files):
-            return True, "Authenticated in isolated account sandbox"
-        return True, "CLI available (not signed in for this account yet)"
-
-    if spec.protocol == "codex_cli":
-        cdir = home / ".codex"
-        if (cdir / "auth.json").exists():
-            return True, "Authenticated in isolated account sandbox"
-        return True, "CLI available (not signed in for this account yet)"
-
-    if spec.protocol == "claude_cli":
-        if (home / ".claude.json").exists() or (home / ".claude" / ".credentials.json").exists():
-            return True, "Authenticated in isolated account sandbox"
-        return True, "CLI available (not signed in for this account yet)"
-
-    return True, f"CLI `{binary}` installed"
+    if is_cli_authenticated(spec, cfg):
+        return True, "Authorized in private sandbox"
+    return True, "Ready for 1-click web sign-in"

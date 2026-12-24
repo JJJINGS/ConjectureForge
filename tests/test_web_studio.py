@@ -231,3 +231,60 @@ def test_guest_auto_wipe_and_cas_ast_sandbox(multi_tenant_env) -> None:
     router = FrugalModelRouter(cfg=ForgeConfig(budget=BudgetPolicy(max_time_sec=10)), cancel_event=cancel_ev)
     with pytest.raises(BudgetExceededError):
         router.check_time_and_cancel()
+
+
+def test_big_three_one_click_web_oauth_urls_and_ssrf_guard(multi_tenant_env) -> None:
+    base_url, _ = multi_tenant_env
+
+    u1 = requests.Session()
+    r1 = u1.post(f"{base_url}/api/auth/guest", json={}, timeout=5)
+    csrf1 = r1.json()["csrf_token"]
+
+    u2 = requests.Session()
+    r2 = u2.post(f"{base_url}/api/auth/guest", json={}, timeout=5)
+    csrf2 = r2.json()["csrf_token"]
+
+    expected_hosts = {
+        "gemini": "https://accounts.google.com/o/oauth2/",
+        "chatgpt": "https://auth.openai.com/oauth/authorize",
+        "claude": "https://claude.ai/oauth/authorize",
+    }
+
+    chatgpt_sid = ""
+    for svc, prefix in expected_hosts.items():
+        res = u1.post(
+            f"{base_url}/api/auth/cli-login/start",
+            headers={"X-CSRF-Token": csrf1},
+            json={"service": svc},
+            timeout=12,
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["auth_url"].startswith(prefix), f"Unexpected OAuth URL for {svc}: {body}"
+        sid = body["session_id"]
+        if svc == "chatgpt":
+            chatgpt_sid = sid
+            assert body["expected_callback_port"] == 1455
+
+        # Cross-tenant OAuth session hijacking MUST be blocked (404 / 400)!
+        assert u2.get(f"{base_url}/api/auth/cli-login/poll/{sid}", timeout=5).status_code == 404
+        hijack = u2.post(
+            f"{base_url}/api/auth/cli-login/input/{sid}",
+            headers={"X-CSRF-Token": csrf2},
+            json={"code": "fake"},
+            timeout=5,
+        )
+        assert hijack.status_code == 400
+
+    # SSRF port guard: relaying a callback to any port other than 1455 MUST be rejected!
+    ssrf_try = u1.post(
+        f"{base_url}/api/auth/cli-login/input/{chatgpt_sid}",
+        headers={"X-CSRF-Token": csrf1},
+        json={"code": "http://localhost:9999/auth/callback?code=abc&state=xyz"},
+        timeout=5,
+    )
+    assert ssrf_try.status_code == 400
+
+    u1.post(f"{base_url}/api/auth/logout", headers={"X-CSRF-Token": csrf1}, json={}, timeout=5)
+    u2.post(f"{base_url}/api/auth/logout", headers={"X-CSRF-Token": csrf2}, json={}, timeout=5)
+

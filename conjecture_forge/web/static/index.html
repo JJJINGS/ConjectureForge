@@ -1214,26 +1214,25 @@
         </details>
       </div>
 
-      <!-- PANE B: OAUTH / ACCOUNT LOGIN -->
+      <!-- PANE B: OAUTH / ACCOUNT LOGIN (VS Code Codex Style 1-Click Web Links!) -->
       <div id="connectOauthPane" style="display:none;">
-        <!-- 1-Click Public Web OAuth PKCE via OpenRouter -->
-        <div class="oauth-hero">
-          <div class="oauth-hero-top">
-            <span data-i18n="orOauthTitle">网页一键 OAuth 登录 (GPT · Claude · Gemini)</span>
-            <span id="orConnectedMask" style="color:var(--success); font-size:11.5px;"></span>
-          </div>
-          <p data-i18n="orOauthDesc">适用于任何公网访客：通过 OpenRouter 官方 PKCE 网页授权一键接入 OpenAI、Claude、Gemini 与 DeepSeek，密钥仅保存在您的独立加密空间。</p>
-          <button class="btn" style="width:100%;" onclick="startOpenRouterPKCE()">
-            <svg class="ico" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
-            <span data-i18n="orOauthBtn">一键跳转浏览器完成 OAuth 授权</span>
-          </button>
-        </div>
-
-        <!-- Per-Tenant Isolated Official CLI Subscription Logins -->
-        <div class="field-label" style="margin-top:12px;">
-          <span data-i18n="cliSandboxLabel">或连接个人专属沙箱官方订阅 CLI</span>
+        <div class="field-label" style="margin-top:2px;">
+          <span data-i18n="cliSandboxLabel">点击下方账号直接弹出官方网页登录（独立沙箱隔离）</span>
         </div>
         <div class="acct-list" id="cliAccountsList"></div>
+
+        <!-- Secondary Option: OpenRouter Aggregator OAuth PKCE -->
+        <div class="oauth-hero" style="margin-top:12px;">
+          <div class="oauth-hero-top">
+            <span data-i18n="orOauthTitle">OpenRouter 聚合 OAuth 一键登录</span>
+            <span id="orConnectedMask" style="color:var(--success); font-size:11.5px;"></span>
+          </div>
+          <p data-i18n="orOauthDesc">备选聚合通道：通过 OpenRouter 官方 PKCE 网页直跳同时调用 GPT、Claude、Gemini 与 DeepSeek。</p>
+          <button class="btn" style="width:100%; height:31px; font-size:12px;" onclick="startOpenRouterPKCE()">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+            <span data-i18n="orOauthBtn">通过 OpenRouter 网页授权</span>
+          </button>
+        </div>
       </div>
 
       <!-- PANE C: SYMBOLIC ZERO-COST -->
@@ -1391,19 +1390,19 @@
   </section>
 </main>
 
-<!-- ISOLATED ACCOUNT CLI LOGIN MODAL -->
+<!-- ISOLATED ACCOUNT 1-CLICK WEB LOGIN MODAL -->
 <div class="modal-mask" id="cliModal">
   <div class="modal-box">
     <h3 id="cliModalTitle">连接官方账号</h3>
     <div id="cliModalContent" style="font-size:13px; color:var(--text-secondary); line-height:1.6;"></div>
-    <div id="cliCodeWrap" style="display:none; margin-top:12px;">
-      <label class="field-label" data-i18n="pasteAuthCode">粘贴授权回调码：</label>
+    <div id="cliCodeWrap" style="display:none; margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+      <label class="field-label" id="cliInputPromptLabel" style="margin-top:0;">粘贴授权码或回调链接完成绑定：</label>
       <div style="display:flex; gap:8px;">
-        <input class="input" type="text" id="cliCodeInput" />
-        <button class="btn" onclick="submitCliAuthCode()" data-i18n="submitBtn">提交</button>
+        <input class="input" type="text" id="cliCodeInput" placeholder="粘贴授权码或 http://127.0.0.1:1455/auth/callback?code=..." />
+        <button class="btn btn-primary" style="height:36px; padding:0 15px;" onclick="submitCliAuthCode()" data-i18n="submitBtn">完成绑定</button>
       </div>
     </div>
-    <div style="display:flex; justify-content:flex-end; margin-top:18px;">
+    <div style="display:flex; justify-content:flex-end; margin-top:16px;">
       <button class="btn" onclick="closeCliModal()" data-i18n="closeBtn">关闭</button>
     </div>
   </div>
@@ -1445,10 +1444,18 @@
       deepModelLabel: '规划主模型 (L2)',
       fastModelLabel: '修错快模型 (L1)',
       baseUrlLabel: '接口地址 (Base URL)',
-      orOauthTitle: '网页一键 OAuth 登录 (GPT · Claude · Gemini)',
-      orOauthDesc: '支持所有公网用户：通过 OpenRouter 官方 PKCE 网页授权一键使用 OpenAI、Claude、Gemini 与国产模型，凭证仅保存在您的独立沙箱。',
-      orOauthBtn: '一键跳转浏览器完成账号授权',
-      cliSandboxLabel: '或连接您的个人隔离沙箱官方 CLI 订阅',
+      orOauthTitle: 'OpenRouter 聚合 OAuth 网页直连',
+      orOauthDesc: '备选聚合通道：通过 OpenRouter 官方 PKCE 网页跳转同时调用 GPT、Claude、Gemini 与国产模型。',
+      orOauthBtn: '通过 OpenRouter 网页授权',
+      cliSandboxLabel: '点击直接弹出官方网页登录（与 VS Code 登录 Codex 一致，每用户独立沙箱）',
+      webSignInBtn: '网页登录 ↗',
+      connectedBadge: '✓ 已登录',
+      disconnectBtn: '断开',
+      authSuccessToast: '官方账号授权成功！已加密隔离至您的个人空间',
+      openingOfficialPage: '正在为您生成并打开官方安全授权网页...',
+      reopenAuthPage: '重新打开官方登录网页 ↗',
+      stepCodeGuide: '1. 请在刚刚自动弹出的官方网页中登录您的账号并点击允许；<br/>2. 将网页给出的<b>一次性授权码</b>复制粘贴到下方输入框，点击「完成绑定」即可：',
+      stepLoopbackGuide: '1. 已在新标签页打开 OpenAI 官方登录页（若在<b>本机</b>运行，网页授权后会自动完成，无需任何操作）；<br/>2. 若当前访问的是<b>远程服务器</b>（登录完浏览器停在无法访问 <code>127.0.0.1:1455</code> 页面），只需<b>复制浏览器地址栏整条链接</b>粘贴到下方即可秒级完成绑定：',
       symModeDesc: '零外部调用模式：仅调度本地 SymPy CAS 反例猎手、Lean 4 L0 零成本证明战术（forge_ring / omega / decide）与有界证书引擎。',
       secProblemTitle: '输入数学问题与安全上限',
       problemPlaceholder: '输入开放猜想或数学命题（支持中文、英文与 LaTeX 公式）...',
@@ -1527,10 +1534,18 @@
       deepModelLabel: 'Deep Planner (L2)',
       fastModelLabel: 'Fast Worker (L1)',
       baseUrlLabel: 'Endpoint Base URL',
-      orOauthTitle: '1-Click Web OAuth Sign-In (GPT · Claude · Gemini)',
-      orOauthDesc: 'Works for every public web user: sign in via official OpenRouter PKCE OAuth in your browser to unlock GPT, Claude, Gemini & DeepSeek inside your isolated vault.',
-      orOauthBtn: 'Continue with Browser OAuth',
-      cliSandboxLabel: 'Or connect isolated per-user official CLI subscription',
+      orOauthTitle: 'OpenRouter Aggregator Web OAuth',
+      orOauthDesc: 'Optional aggregator: 1-click browser OAuth PKCE unlocking GPT, Claude, Gemini & DeepSeek in one key.',
+      orOauthBtn: 'Authorize with OpenRouter',
+      cliSandboxLabel: 'Click to pop open official Google / ChatGPT / Claude web sign-in (isolated per user)',
+      webSignInBtn: 'Web Sign-In ↗',
+      connectedBadge: '✓ Connected',
+      disconnectBtn: 'Disconnect',
+      authSuccessToast: 'Official account authorized & isolated in your private sandbox!',
+      openingOfficialPage: 'Generating & opening official OAuth sign-in page...',
+      reopenAuthPage: 'Re-open Official Sign-In Page ↗',
+      stepCodeGuide: '1. Sign in and approve access in the official browser tab that just opened;<br/>2. Copy the <b>authorization code</b> shown on screen and paste it below:',
+      stepLoopbackGuide: '1. Official OpenAI sign-in opened in a new tab (completes automatically on <b>localhost</b>);<br/>2. On a <b>remote server</b> (when browser redirects to <code>127.0.0.1:1455</code>), simply copy that full redirected URL from your address bar and paste it below:',
       symModeDesc: 'Zero-API symbolic mode: runs pure SymPy CAS counterexample search, Lean 4 L0 tactics (forge_ring / omega / decide), and bounded certificates.',
       secProblemTitle: 'Conjecture & Safety Limits',
       problemPlaceholder: 'Describe an open mathematical conjecture or theorem (supports English, Chinese & LaTeX)...',
@@ -1592,7 +1607,7 @@
   let BOOT = null;
   let loginMode = 'login';
   let connectMode = 'api_key';
-  let selectedOauthProvider = 'openrouter';
+  let selectedOauthProvider = 'gemini-login';
   let activeJobId = null;
   let activeES = null;
   let activeCliSessionId = null;
@@ -1819,27 +1834,48 @@
     document.getElementById('orConnectedMask').textContent =
       (orProv && orProv.has_saved_key) ? `✓ ${orProv.key_mask}` : '';
 
-    // Per-tenant isolated official CLI accounts
+    // Per-tenant isolated official 1-click web sign-in accounts (Google / ChatGPT / Claude)
     const cliBox = document.getElementById('cliAccountsList');
     cliBox.innerHTML = '';
     const labels = {
-      'gemini-login': { svc: 'gemini', name: 'Google Gemini Pro / Ultra' },
-      'chatgpt-login': { svc: 'chatgpt', name: 'OpenAI ChatGPT Plus / Pro' },
-      'claude-login': { svc: 'claude', name: 'Anthropic Claude Pro / Max' },
+      'gemini-login': {
+        svc: 'gemini',
+        name: LANG === 'zh' ? 'Google 账号登录 (Gemini Pro / Ultra)' : 'Sign in with Google (Gemini Pro)',
+        sub: 'accounts.google.com OAuth 2.0',
+      },
+      'chatgpt-login': {
+        svc: 'chatgpt',
+        name: LANG === 'zh' ? 'ChatGPT 账号登录 (OpenAI Codex)' : 'Sign in with ChatGPT (OpenAI Codex)',
+        sub: 'auth.openai.com OAuth 2.0',
+      },
+      'claude-login': {
+        svc: 'claude',
+        name: LANG === 'zh' ? 'Claude 账号登录 (Anthropic Pro / Max)' : 'Sign in with Claude (Anthropic)',
+        sub: 'claude.ai/oauth OAuth 2.0',
+      },
     };
     BOOT.providers.filter(p => p.auth_mode === 'cli_login').forEach(p => {
       const m = labels[p.id];
+      const authed = Boolean(p.cli_authenticated);
       const row = document.createElement('div');
       row.className = 'acct-row ' + (selectedOauthProvider === p.id ? 'selected' : '');
       row.onclick = () => { selectedOauthProvider = p.id; populateProviders(); };
+
+      const rightControls = authed
+        ? `<div style="display:flex; align-items:center; gap:6px;">
+             <span style="font-size:11.5px; font-weight:600; color:var(--success);">${t('connectedBadge')}</span>
+             <button class="btn btn-ghost" style="height:26px; padding:0 8px; font-size:11px;" onclick="event.stopPropagation(); disconnectCliAccount('${m.svc}')">${t('disconnectBtn')}</button>
+           </div>`
+        : `<button class="btn" style="height:30px; font-size:12px; font-weight:600;" onclick="event.stopPropagation(); launchCliLoginModal('${m.svc}', '${p.id}')">
+             ${t('webSignInBtn')}
+           </button>`;
+
       row.innerHTML = `
         <div class="acct-meta">
           <strong>${m.name}</strong>
-          <span>${escapeHtml(p.cli_hint)}</span>
+          <span>${m.sub}</span>
         </div>
-        <button class="btn" style="height:28px; font-size:11.5px;" onclick="event.stopPropagation(); launchCliLoginModal('${m.svc}')">
-          ${t('connectAction')}
-        </button>
+        ${rightControls}
       `;
       cliBox.appendChild(row);
     });
@@ -2191,51 +2227,96 @@
   }
 
   /* =========================================================================
-     Isolated Per-Tenant CLI Login Modal
+     VS-Code-Style 1-Click Official Web Sign-In (Google / ChatGPT / Claude)
      ========================================================================= */
-  async function launchCliLoginModal(service) {
+  async function launchCliLoginModal(service, providerId) {
+    if (providerId) {
+      selectedOauthProvider = providerId;
+      populateProviders();
+    }
+    // Pre-open window synchronously on user click so browser popup blockers NEVER block the OAuth redirect!
+    const authPopup = window.open('about:blank', '_blank');
+    if (authPopup) {
+      authPopup.document.write(
+        '<title>Redirecting to Official Sign-In...</title>' +
+        '<body style="font-family:sans-serif;display:grid;place-items:center;height:90vh;color:#444;">' +
+        '<div>Connecting to official ' + service.toUpperCase() + ' OAuth server...</div></body>'
+      );
+    }
+
     document.getElementById('cliModal').classList.add('open');
-    document.getElementById('cliModalTitle').textContent = `${service.toUpperCase()} — Isolated Account Sandbox`;
-    document.getElementById('cliModalContent').textContent = 'Starting isolated OAuth / device session...';
+    const titleMap = {
+      gemini: 'Google Sign-In (Gemini Pro / Ultra)',
+      chatgpt: 'ChatGPT Sign-In (OpenAI Codex)',
+      claude: 'Claude Sign-In (Anthropic)',
+    };
+    document.getElementById('cliModalTitle').textContent = titleMap[service] || service.toUpperCase();
+    document.getElementById('cliModalContent').innerHTML = `<p>${t('openingOfficialPage')}</p>`;
     document.getElementById('cliCodeWrap').style.display = 'none';
 
-    const res = await apiFetch('/api/auth/cli-login/start', {
-      method: 'POST',
-      body: JSON.stringify({ service }),
-    });
-    const d = await res.json();
-    if (d.status === 'cli_missing') {
-      document.getElementById('cliModalContent').innerHTML = `
-        <p>${escapeHtml(d.message)}</p>
-        <pre style="background:var(--code-bg); padding:10px; border-radius:8px; font-size:12px;">${escapeHtml(d.install_cmd)}</pre>
-      `;
-      return;
+    try {
+      const res = await apiFetch('/api/auth/cli-login/start', {
+        method: 'POST',
+        body: JSON.stringify({ service }),
+      });
+      const d = await res.json();
+      if (d.status === 'cli_missing') {
+        if (authPopup) authPopup.close();
+        document.getElementById('cliModalContent').innerHTML = `
+          <p>${escapeHtml(d.message)}</p>
+          <pre style="background:var(--code-bg); padding:10px; border-radius:8px; font-size:12px;">${escapeHtml(d.install_cmd)}</pre>
+        `;
+        return;
+      }
+
+      if (d.auth_url && authPopup && !authPopup.closed) {
+        authPopup.location.href = d.auth_url;
+      } else if (!d.auth_url && authPopup && !authPopup.closed) {
+        authPopup.close();
+      }
+
+      activeCliSessionId = d.session_id;
+      renderCliModalState(d);
+      if (cliPollTimer) clearInterval(cliPollTimer);
+      cliPollTimer = setInterval(async () => {
+        if (!activeCliSessionId) return;
+        const pr = await apiFetch(`/api/auth/cli-login/poll/${activeCliSessionId}`);
+        if (!pr.ok) return;
+        const pd = await pr.json();
+        renderCliModalState(pd);
+        if (pd.status === 'succeeded') {
+          clearInterval(cliPollTimer);
+          showToast(t('authSuccessToast'));
+          await closeCliModal();
+        } else if (pd.status === 'failed') {
+          clearInterval(cliPollTimer);
+        }
+      }, 1100);
+    } catch (err) {
+      if (authPopup && !authPopup.closed) authPopup.close();
+      document.getElementById('cliModalContent').innerHTML = `<p style="color:var(--danger)">${escapeHtml(err.message)}</p>`;
     }
-    activeCliSessionId = d.session_id;
-    renderCliModalState(d);
-    if (cliPollTimer) clearInterval(cliPollTimer);
-    cliPollTimer = setInterval(async () => {
-      if (!activeCliSessionId) return;
-      const pr = await apiFetch(`/api/auth/cli-login/poll/${activeCliSessionId}`);
-      if (!pr.ok) return;
-      const pd = await pr.json();
-      renderCliModalState(pd);
-      if (pd.status !== 'running') clearInterval(cliPollTimer);
-    }, 1200);
   }
 
   function renderCliModalState(d) {
-    let html = `<p>Status: <b>${escapeHtml(d.status.toUpperCase())}</b></p>`;
-    if (d.device_code) {
-      html += `<div class="device-code-box">${escapeHtml(d.device_code)}</div>`;
-    }
+    const isLoopback = (d.completion_mode === 'loopback_url_or_auto');
+    let html = '';
     if (d.auth_url) {
-      html += `<p><a href="${escapeHtml(d.auth_url)}" target="_blank" rel="noopener" style="color:var(--accent); font-weight:600;">Open Official Authorization Page ↗</a></p>`;
+      html += `
+        <div style="margin-bottom:12px;">
+          <a href="${escapeHtml(d.auth_url)}" target="_blank" rel="noopener" class="btn" style="width:100%; height:36px; text-decoration:none; color:var(--accent); border-color:var(--accent);">
+            ${t('reopenAuthPage')}
+          </a>
+        </div>
+      `;
     }
-    if (d.output) {
-      html += `<pre style="background:var(--code-bg); padding:10px; border-radius:8px; max-height:160px; overflow:auto; font-size:11.5px; white-space:pre-wrap;">${escapeHtml(d.output)}</pre>`;
-    }
+    html += `<div style="font-size:12.8px; line-height:1.65;">${isLoopback ? t('stepLoopbackGuide') : t('stepCodeGuide')}</div>`;
     document.getElementById('cliModalContent').innerHTML = html;
+
+    const inputEl = document.getElementById('cliCodeInput');
+    inputEl.placeholder = isLoopback
+      ? 'http://127.0.0.1:1455/auth/callback?code=...'
+      : (LANG === 'zh' ? '粘贴官方页面显示的授权码...' : 'Paste authorization code...');
     document.getElementById('cliCodeWrap').style.display = (d.status === 'running') ? 'block' : 'none';
   }
 
@@ -2248,7 +2329,23 @@
     });
     const d = await res.json();
     document.getElementById('cliCodeInput').value = '';
+    if (!res.ok) {
+      alert(d.error || 'Failed');
+      return;
+    }
     renderCliModalState(d);
+    if (d.status === 'succeeded') {
+      showToast(t('authSuccessToast'));
+      await closeCliModal();
+    }
+  }
+
+  async function disconnectCliAccount(service) {
+    await apiFetch('/api/auth/cli-login/disconnect', {
+      method: 'POST',
+      body: JSON.stringify({ service }),
+    });
+    await refreshBootstrap(false);
   }
 
   async function closeCliModal() {

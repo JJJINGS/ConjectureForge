@@ -266,6 +266,7 @@ def mask_api_key(secret: str) -> str:
 _SECRET_PATTERNS = (
     re.compile(r"\bsk-[A-Za-z0-9_\-]{12,}\b"),
     re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}\b"),
+    re.compile(r"\bya29\.[A-Za-z0-9._\-]{16,}\b"),
     re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9._\-]{12,}"),
     re.compile(r"(?i)([?&]key=)[A-Za-z0-9._\-]{10,}"),
 )
@@ -282,8 +283,9 @@ def redact_secrets(text: str, explicit_secrets: Optional[Iterable[str]] = None) 
                 cleaned = cleaned.replace(s, "[REDACTED_SECRET]")
     cleaned = _SECRET_PATTERNS[0].sub("sk-[REDACTED]", cleaned)
     cleaned = _SECRET_PATTERNS[1].sub("AIza[REDACTED]", cleaned)
-    cleaned = _SECRET_PATTERNS[2].sub(r"\1[REDACTED]", cleaned)
+    cleaned = _SECRET_PATTERNS[2].sub("ya29.[REDACTED]", cleaned)
     cleaned = _SECRET_PATTERNS[3].sub(r"\1[REDACTED]", cleaned)
+    cleaned = _SECRET_PATTERNS[4].sub(r"\1[REDACTED]", cleaned)
     return cleaned
 
 

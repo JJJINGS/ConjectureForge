@@ -24,7 +24,9 @@ import select
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -38,11 +40,12 @@ from conjecture_forge.config import BudgetPolicy, ForgeConfig
 from conjecture_forge.core.pipeline import ConjecturePipeline, PipelineOutcome
 from conjecture_forge.core.store import ProofStore
 from conjecture_forge.lean.workspace import LeanWorkspace
-from conjecture_forge.providers.clients import _http_post_json
+from conjecture_forge.providers.clients import _augmented_path, _http_post_json
 from conjecture_forge.providers.registry import (
     PROVIDERS,
     check_cli_auth_hint,
     find_cli_binary,
+    is_cli_authenticated,
     resolve_provider_name,
 )
 from conjecture_forge.security import (
@@ -55,13 +58,20 @@ from conjecture_forge.security import (
 )
 
 try:
+    import fcntl as _fcntl
     import pty as _pty
+    import struct as _struct
+    import termios as _termios
 except ImportError:
     _pty = None
+    _fcntl = None
+    _struct = None
+    _termios = None
 
 
-ANSI_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
-URL_RE = re.compile(r"https://[^\s\"'<>]+")
+OSC8_RE = re.compile(r"\x1B\]8;;[^\x07\x1B]*(?:\x07|\x1B\\)")
+ANSI_RE = re.compile(r"\x1B(?:\[\?[0-9;]*[a-zA-Z]|\[<[a-zA-Z]|[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
+URL_RE = re.compile(r"https://[^\s\"'<>\\\x00-\x1f]+")
 DEVICE_CODE_RE = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4,5}\b")
 SESSION_COOKIE_NAME = "cforge_session"
 
@@ -111,32 +121,72 @@ class CLILoginSession:
     owner_user_id: str
     service: str
     provider_id: str
+    tenant_home: Path
     status: str = "running"  # "running" | "succeeded" | "failed"
     auth_url: str = ""
     device_code: str = ""
+    completion_mode: str = "code_paste"  # "code_paste" | "loopback_url_or_auto"
+    expected_callback_port: int = 0
+    expected_callback_path: str = ""
+    created_monotonic: float = field(default_factory=time.monotonic)
     output_lines: List[str] = field(default_factory=list)
+    _partial_line: str = ""
     proc: Optional[subprocess.Popen] = None
     master_fd: Optional[int] = None
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def append_output(self, chunk: str) -> None:
-        clean = ANSI_RE.sub("", chunk).replace("\r", "\n")
+        no_osc = OSC8_RE.sub(" ", chunk)
+        clean = ANSI_RE.sub("", no_osc).replace("\r\n", "\n").replace("\r", "\n")
         with self.lock:
-            for line in clean.splitlines():
+            combined = self._partial_line + clean
+            parts = combined.split("\n")
+            self._partial_line = parts.pop()  # Hold trailing incomplete line until newline arrives
+            lines_to_scan = list(parts)
+            # Also inspect `_partial_line` for prompts without trailing newline (e.g. "Enter code: ")
+            for line in lines_to_scan:
                 s = line.strip()
                 if not s:
                     continue
                 self.output_lines.append(redact_secrets(s))
-                if not self.auth_url:
-                    m_url = URL_RE.search(s)
-                    if m_url:
-                        self.auth_url = m_url.group(0).rstrip(".,)")
+                for m_url in URL_RE.finditer(s):
+                    cand_url = m_url.group(0).rstrip(".,)")
+                    if any(
+                        host in cand_url
+                        for host in ("accounts.google.com", "auth.openai.com", "claude.ai/oauth", "anthropic.com")
+                    ):
+                        self.auth_url = cand_url
+                        self._extract_redirect_info(cand_url)
+                        break
+                    if not self.auth_url:
+                        self.auth_url = cand_url
+                        self._extract_redirect_info(cand_url)
                 if not self.device_code:
                     m_code = DEVICE_CODE_RE.search(s)
                     if m_code:
                         self.device_code = m_code.group(0)
             if len(self.output_lines) > 80:
                 self.output_lines = self.output_lines[-80:]
+
+    def _extract_redirect_info(self, url: str) -> None:
+        try:
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+            redir = (qs.get("redirect_uri") or [""])[0]
+            if redir:
+                rp = urllib.parse.urlparse(redir)
+                if rp.hostname in ("localhost", "127.0.0.1") and rp.port:
+                    self.expected_callback_port = int(rp.port)
+                    self.expected_callback_path = rp.path or "/"
+                    self.completion_mode = "loopback_url_or_auto"
+        except Exception:
+            pass
+
+    def terminate(self) -> None:
+        if self.proc and self.proc.poll() is None:
+            try:
+                self.proc.terminate()
+            except OSError:
+                pass
 
     def to_dict(self) -> Dict[str, Any]:
         with self.lock:
@@ -147,7 +197,9 @@ class CLILoginSession:
                 "status": self.status,
                 "auth_url": self.auth_url,
                 "device_code": self.device_code,
-                "output": "\n".join(self.output_lines[-25:]),
+                "completion_mode": self.completion_mode,
+                "expected_callback_port": self.expected_callback_port,
+                "output": "\n".join(self.output_lines[-20:]),
             }
 
 
@@ -256,12 +308,14 @@ class ConjectureForgeWebApp:
         providers_list = []
         for name, spec in PROVIDERS.items():
             cli_ok, cli_hint = (False, "")
+            cli_authed = False
             has_key = False
             key_mask = ""
             base_url = spec.default_base_url
 
             if spec.auth_mode == "cli_login":
                 cli_ok, cli_hint = check_cli_auth_hint(spec, tenant_cfg)
+                cli_authed = is_cli_authenticated(spec, tenant_cfg)
             elif spec.auth_mode == "api_key":
                 if name in vault_masks:
                     has_key = True
@@ -285,6 +339,7 @@ class ConjectureForgeWebApp:
                     "has_saved_key": has_key,
                     "key_mask": key_mask,
                     "cli_installed": cli_ok,
+                    "cli_authenticated": cli_authed,
                     "cli_hint": cli_hint,
                     "cli_install_cmd": spec.cli_install_cmd,
                     "cli_login_cmd": spec.cli_login_cmd,
@@ -502,7 +557,7 @@ class ConjectureForgeWebApp:
         return True
 
     def start_cli_login(self, sess: ActiveSession, service: str) -> Dict[str, Any]:
-        """Runs official CLI login strictly inside THIS user's `0700` isolated `tenant_home`!"""
+        """Spawns official OAuth web-link login inside THIS user's `0700` isolated `tenant_home`!"""
         svc = service.strip().lower()
         mapping = {
             "gemini": "gemini-login",
@@ -526,26 +581,51 @@ class ConjectureForgeWebApp:
                 "login_cmd": spec.cli_login_cmd,
                 "message": (
                     f"Official `{spec.cli_binary}` CLI is not installed on the server host. "
-                    "Use 1-Click OpenRouter Web OAuth above or enter an API Key directly."
+                    "Run `./cforge setup-oauth-clis` or use OpenRouter Web OAuth / API Key."
                 ),
             }
 
+        # Terminate any previous active login session for this user/service (frees loopback port 1455 cleanly)
+        with self._lock:
+            for old in list(self.login_sessions.values()):
+                if old.status == "running" and (
+                    old.owner_user_id == sess.user_id or (svc == "chatgpt" and time.monotonic() - old.created_monotonic > 120)
+                ):
+                    old.terminate()
+
         t_home = get_tenant_home(sess.user_id)
         safe_env = {
-            "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+            "PATH": _augmented_path(),
             "HOME": str(t_home),
             "XDG_CONFIG_HOME": str(t_home / ".config"),
+            "CODEX_HOME": str(t_home / ".codex"),
             "NO_COLOR": "1",
             "NO_BROWSER": "true",
             "BROWSER": "echo",
+            "TERM": "xterm-256color",
         }
 
-        if svc == "chatgpt":
-            cmd = [binary, "login", "--device-auth"]
-        elif svc == "claude":
+        if svc == "gemini":
+            # Pre-seed oauth-personal in this user's isolated .gemini/settings.json so Gemini CLI
+            # immediately prints the Google Sign-In URL (`accounts.google.com`) without TUI menus!
+            gdir = t_home / ".gemini"
+            gdir.mkdir(parents=True, exist_ok=True)
+            gset_file = gdir / "settings.json"
+            gset: Dict[str, Any] = {}
+            if gset_file.exists():
+                try:
+                    gset = json.loads(gset_file.read_text(encoding="utf-8"))
+                except Exception:
+                    gset = {}
+            gset.setdefault("security", {}).setdefault("auth", {})["selectedType"] = "oauth-personal"
+            gset_file.write_text(json.dumps(gset, indent=2), encoding="utf-8")
+            cmd = [binary, "--skip-trust"]
+        elif svc == "chatgpt":
+            # `codex login` generates the exact VS-Code-style `https://auth.openai.com/oauth/authorize?...` PKCE link!
+            (t_home / ".codex").mkdir(parents=True, exist_ok=True)
             cmd = [binary, "login"]
         else:
-            cmd = [binary]
+            cmd = [binary, "auth", "login"]
 
         session_id = f"auth_{svc}_{uuid.uuid4().hex[:8]}"
         lsess = CLILoginSession(
@@ -553,10 +633,17 @@ class ConjectureForgeWebApp:
             owner_user_id=sess.user_id,
             service=svc,
             provider_id=pname,
+            tenant_home=t_home,
         )
 
         if _pty is not None:
             master_fd, slave_fd = _pty.openpty()
+            if _fcntl is not None and _termios is not None and _struct is not None:
+                try:
+                    # Wide 1000-column PTY prevents terminal soft-wrapping inside long OAuth URLs
+                    _fcntl.ioctl(slave_fd, _termios.TIOCSWINSZ, _struct.pack("HHHH", 40, 1000, 0, 0))
+                except OSError:
+                    pass
             proc = subprocess.Popen(
                 cmd,
                 stdin=slave_fd,
@@ -588,7 +675,17 @@ class ConjectureForgeWebApp:
             try:
                 if lsess.master_fd is not None:
                     while True:
-                        rlist, _, _ = select.select([lsess.master_fd], [], [], 0.5)
+                        # Auto-expire abandoned login subprocess after 180s
+                        if time.monotonic() - lsess.created_monotonic > 180:
+                            lsess.terminate()
+                            break
+                        # Check if credentials file just landed in isolated sandbox (crucial for interactive `gemini` TUI!)
+                        if is_cli_authenticated(spec, tenant_cfg):
+                            with lsess.lock:
+                                lsess.status = "succeeded"
+                            lsess.terminate()
+                            break
+                        rlist, _, _ = select.select([lsess.master_fd], [], [], 0.4)
                         if rlist:
                             try:
                                 data = os.read(lsess.master_fd, 4096)
@@ -604,8 +701,12 @@ class ConjectureForgeWebApp:
                         lsess.append_output(line)
             finally:
                 rc = lsess.proc.wait() if lsess.proc else 1
+                authed_now = is_cli_authenticated(spec, tenant_cfg)
                 with lsess.lock:
-                    lsess.status = "succeeded" if rc == 0 else "failed"
+                    if authed_now or rc == 0:
+                        lsess.status = "succeeded"
+                    elif lsess.status == "running":
+                        lsess.status = "failed"
                 if lsess.master_fd is not None:
                     try:
                         os.close(lsess.master_fd)
@@ -614,9 +715,10 @@ class ConjectureForgeWebApp:
                     lsess.master_fd = None
 
         threading.Thread(target=_reader, name=f"auth-{session_id}", daemon=True).start()
-        deadline = time.monotonic() + 1.2
+        # Wait up to 6.5s until the official OAuth URL is captured so the frontend opens it in 1 click!
+        deadline = time.monotonic() + 6.5
         while time.monotonic() < deadline and not lsess.auth_url and lsess.status == "running":
-            time.sleep(0.1)
+            time.sleep(0.08)
         return lsess.to_dict()
 
     def get_cli_login_for_user(self, session_id: str, user_id: str) -> Optional[CLILoginSession]:
@@ -626,17 +728,88 @@ class ConjectureForgeWebApp:
         return ls
 
     def send_cli_login_input(self, sess: ActiveSession, session_id: str, user_input: str) -> Dict[str, Any]:
+        """
+        Accepts EITHER:
+        1. A redirected loopback callback URL (`http://localhost:1455/auth/callback?code=...&state=...`) when the user
+           authorized ChatGPT/Codex from a remote browser — safely validated against `expected_callback_port` (zero SSRF!)
+           and relayed directly to `127.0.0.1:<expected_port>` inside the server!
+        2. A one-time OAuth authorization code (from Google Sign-In or Claude Sign-In) piped directly to the CLI's PTY!
+        """
         lsess = self.get_cli_login_for_user(session_id, sess.user_id)
         if not lsess:
             raise ValueError("Login session not found.")
-        payload = (user_input.strip() + "\n").encode("utf-8")
+
+        val = user_input.strip()
+        if not val:
+            raise ValueError("Authorization code or callback URL cannot be empty.")
+
+        # Case A: Remote Loopback Callback Relay (VS Code Remote-SSH style!)
+        if lsess.expected_callback_port and (
+            val.startswith("http://localhost:")
+            or val.startswith("http://127.0.0.1:")
+            or val.startswith("/auth/callback?")
+            or ("code=" in val and "state=" in val)
+        ):
+            if val.startswith("http://"):
+                parsed_cb = urllib.parse.urlparse(val)
+                if parsed_cb.hostname not in ("localhost", "127.0.0.1") or parsed_cb.port != lsess.expected_callback_port:
+                    raise ValueError(
+                        f"Callback URL port must match the active login listener port ({lsess.expected_callback_port})."
+                    )
+                path_and_query = f"{parsed_cb.path or '/'}?{parsed_cb.query}"
+            elif val.startswith("/"):
+                path_and_query = val
+            else:
+                q = val.lstrip("?")
+                path_and_query = f"{lsess.expected_callback_path or '/auth/callback'}?{q}"
+
+            relay_url = f"http://127.0.0.1:{lsess.expected_callback_port}{path_and_query}"
+            try:
+                with urllib.request.urlopen(relay_url, timeout=10) as r:
+                    _ = r.read(512)
+            except urllib.error.HTTPError:
+                pass
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline and lsess.status == "running":
+                time.sleep(0.1)
+            return lsess.to_dict()
+
+        # Case B: Authorization Code piped into PTY stdin (`gemini` or `claude auth login`)
+        # If user pasted a URL containing `?code=...`, extract the `code` query parameter automatically!
+        if val.startswith("http") and "code=" in val:
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(val).query)
+            if qs.get("code"):
+                val = qs["code"][0]
+
+        payload = (val + "\r").encode("utf-8")
         if lsess.master_fd is not None:
             os.write(lsess.master_fd, payload)
         elif lsess.proc and lsess.proc.stdin:
-            lsess.proc.stdin.write(user_input.strip() + "\n")
+            lsess.proc.stdin.write(val + "\n")
             lsess.proc.stdin.flush()
-        time.sleep(0.3)
+
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and lsess.status == "running":
+            time.sleep(0.15)
         return lsess.to_dict()
+
+    def disconnect_cli_account(self, sess: ActiveSession, service: str) -> Dict[str, Any]:
+        """Removes ONLY this user's isolated OAuth credentials for `service`."""
+        t_home = get_tenant_home(sess.user_id)
+        svc = service.strip().lower()
+        targets: List[Path] = []
+        if svc == "gemini":
+            targets = [t_home / ".gemini" / "oauth_creds.json", t_home / ".gemini" / "google_accounts.json"]
+        elif svc == "chatgpt":
+            targets = [t_home / ".codex" / "auth.json"]
+        elif svc == "claude":
+            targets = [t_home / ".claude" / ".credentials.json", t_home / ".claude.json"]
+        for p in targets:
+            try:
+                p.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return {"disconnected": True, "service": svc}
 
 
 class ConjectureForgeWebServer(ThreadingHTTPServer):
@@ -934,6 +1107,12 @@ class _ForgeRequestHandler(BaseHTTPRequestHandler):
                 job_id = path.rsplit("/", 1)[-1]
                 ok = self.app.cancel_job_for_user(job_id, sess.user_id)
                 self._send_json(HTTPStatus.OK if ok else HTTPStatus.NOT_FOUND, {"cancelled": ok})
+                return
+
+            if path == "/api/auth/cli-login/disconnect":
+                svc = str(body.get("service") or "")
+                res = self.app.disconnect_cli_account(sess, svc)
+                self._send_json(HTTPStatus.OK, res)
                 return
 
             if path == "/api/auth/cli-login/start":
