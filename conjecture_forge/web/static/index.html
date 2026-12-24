@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ConjectureForge Studio — 开放数学猜想与 Lean 4 形式化验证工作台</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121931;
+      --panel-2: #182242;
+      --border: #26335e;
+      --text: #e8eefc;
+      --muted: #9aa8cc;
+      --accent: #5b8cff;
+      --accent-hover: #759eff;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --cyan: #06b6d4;
+      --red: #ef4444;
+      --code-bg: #090d1a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top right, #162147 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 16, 32, 0.88);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #5b8cff, #06b6d4);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #fff;
+      font-size: 16px;
+      box-shadow: 0 4px 14px rgba(91, 140, 255, 0.35);
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0.2px;
+    }
+    .brand span {
+      font-size: 12px;
+      color: var(--muted);
+      display: block;
+    }
+    .status-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .pill {
+      font-size: 12px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .dot.warn { background: var(--amber); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 440px 1fr;
+      gap: 18px;
+      padding: 18px 24px 32px;
+      max-width: 1720px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1180px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: rgba(18, 25, 49, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.22);
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #fff;
+    }
+    .card-title small {
+      font-weight: 400;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--code-bg);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 8px 6px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin: 10px 0 5px;
+    }
+    input, select, textarea {
+      width: 100%;
+      background: var(--code-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+    textarea {
+      resize: vertical;
+      min-height: 118px;
+      line-height: 1.55;
+      font-family: inherit;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .account-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .acct-item {
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      border-radius: 10px;
+      padding: 11px 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .acct-item.selected {
+      border-color: var(--accent);
+      background: rgba(91, 140, 255, 0.11);
+    }
+    .acct-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .acct-name {
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
+    .badge.warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+    .badge.cyan { background: rgba(6, 182, 212, 0.18); color: #22d3ee; }
+    .acct-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 5px;
+      line-height: 1.4;
+    }
+    .acct-actions {
+      margin-top: 8px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:hover { border-color: var(--accent); color: #fff; }
+    .btn-primary {
+      width: 100%;
+      padding: 13px 18px;
+      font-size: 15px;
+      font-weight: 700;
+      border: none;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #4f7cff, #06b6d4);
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(79, 124, 255, 0.36);
+    }
+    .btn-primary:hover { opacity: 0.95; transform: translateY(-1px); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      padding: 13px 16px;
+      border-radius: 11px;
+    }
+
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .step-box {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 12px;
+      color: var(--muted);
+      transition: all 0.2s;
+    }
+    .step-box strong { display: block; font-size: 11px; margin-bottom: 2px; opacity: 0.8; }
+    .step-box.active {
+      border-color: var(--cyan);
+      background: rgba(6, 182, 212, 0.12);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(6, 182, 212, 0.2);
+    }
+    .step-box.done {
+      border-color: rgba(34, 197, 94, 0.5);
+      background: rgba(34, 197, 94, 0.1);
+      color: #bbf7d0;
+    }
+
+    .verdict-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      margin-bottom: 14px;
+    }
+    .verdict-banner.proved { border-color: rgba(34, 197, 94, 0.6); background: rgba(34, 197, 94, 0.1); }
+    .verdict-banner.disproved { border-color: rgba(245, 158, 11, 0.6); background: rgba(245, 158, 11, 0.1); }
+    .verdict-banner.partial { border-color: rgba(6, 182, 212, 0.6); background: rgba(6, 182, 212, 0.1); }
+
+    .metrics-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .metric-chip {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+    .metric-chip b { color: #fff; }
+
+    .log-stream {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      max-height: 165px;
+      overflow-y: auto;
+      line-height: 1.55;
+      color: #c7d4f5;
+      margin-bottom: 14px;
+    }
+    .log-line .st { color: #38bdf8; font-weight: 700; }
+    .log-line .tm { color: #64748b; margin-right: 6px; }
+
+    .view-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .view-modes { display: flex; gap: 6px; }
+    .dual-pane {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .dual-pane.single { grid-template-columns: 1fr; }
+    @media (max-width: 1380px) {
+      .dual-pane { grid-template-columns: 1fr; }
+    }
+
+    .pane {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 470px;
+      max-height: 74vh;
+    }
+    .pane-head {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(24, 34, 66, 0.55);
+      border-radius: 12px 12px 0 0;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .pane-actions { display: flex; gap: 6px; }
+    .pane-body {
+      padding: 16px;
+      overflow-y: auto;
+      flex: 1;
+      font-size: 13.5px;
+      line-height: 1.65;
+    }
+    pre.lean-code {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.8px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #e2e8f0;
+    }
+    .kw { color: #c084fc; font-weight: 600; }
+    .tac { color: #38bdf8; }
+    .cmt { color: #64748b; font-style: italic; }
+    .typ { color: #4ade80; }
+
+    .md-view h1 { font-size: 18px; margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .md-view h2 { font-size: 15px; color: #93c5fd; margin-top: 18px; margin-bottom: 8px; }
+    .md-view h3 { font-size: 13.5px; color: #cbd5e1; margin-top: 12px; }
+    .md-view code { background: #17213f; padding: 2px 6px; border-radius: 5px; font-size: 12px; color: #7dd3fc; }
+    .md-view pre { background: #10172d; padding: 12px; border-radius: 8px; overflow-x: auto; border: 1px solid var(--border); }
+    .md-view pre code { background: none; padding: 0; color: #e2e8f0; }
+    .md-view ul { padding-left: 20px; margin: 6px 0; }
+    .md-view table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 12.5px; }
+    .md-view th, .md-view td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+    .md-view th { background: var(--panel-2); }
+
+    /* Modal for Official Account Web/Device Login */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 18, 0.76);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 560px;
+      width: 100%;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    .modal h3 { margin: 0 0 10px; font-size: 16px; }
+    .code-pill {
+      font-family: monospace;
+      font-size: 20px;
+      letter-spacing: 2px;
+      font-weight: 800;
+      color: #4ade80;
+      background: var(--code-bg);
+      padding: 10px 14px;
+      border-radius: 9px;
+      border: 1px dashed #4ade80;
+      text-align: center;
+      margin: 10px 0;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .checkbox-row input { width: auto; }
+    .history-list { display: flex; flex-direction: column; gap: 6px; max-height: 170px; overflow-y: auto; }
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 10px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .history-item:hover { border-color: var(--accent); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-logo">CF</div>
+    <div>
+      <h1>ConjectureForge Web Studio</h1>
+      <span>轻消耗开放数学猜想攻坚与 Lean 4 内核形式化验证平台</span>
+    </div>
+  </div>
+  <div class="status-pills">
+    <div class="pill"><span class="dot" id="leanDot"></span><span id="leanStatusText">Lean 4 检测中...</span></div>
+    <div class="pill"><span class="dot" id="casDot"></span><span id="casStatusText">SymPy CAS 检测中...</span></div>
+    <div class="pill">L0 累计零成本填坑: <b id="totalL0Saved" style="color:#4ade80">0</b></div>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- LEFT CONTROL PANEL -->
+  <section>
+    <!-- 1. AUTH & MODEL SELECTION -->
+    <div class="card">
+      <div class="card-title">
+        <span>1. 模型与账号接入</span>
+        <small>支持 API Key 或三大官方账号登录</small>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchAuthTab('api_key')" id="tab_api_key">🔑 API Key 接入</button>
+        <button class="tab-btn" onclick="switchAuthTab('cli_login')" id="tab_cli_login">👤 账号登录 (三巨头)</button>
+        <button class="tab-btn" onclick="switchAuthTab('offline')" id="tab_offline">⚡ 纯符号零消耗</button>
+      </div>
+
+      <!-- TAB A: API KEY -->
+      <div id="pane_api_key">
+        <label>选择模型厂商（国产高性价比 / 美国三巨头 / 本地 Prover）</label>
+        <select id="apiProviderSelect" onchange="onApiProviderChange()"></select>
+
+        <div class="grid-2">
+          <div>
+            <label>顶层拆解主模型 (Deep L2)</label>
+            <input type="text" id="apiDeepModel" placeholder="如 gemini-2.5-pro / deepseek-reasoner" />
+          </div>
+          <div>
+            <label>快速修错模型 (Fast L1)</label>
+            <input type="text" id="apiFastModel" placeholder="如 gemini-2.5-flash / deepseek-chat" />
+          </div>
+        </div>
+
+        <label>API Key <span id="savedKeyHint" style="color:#4ade80"></span></label>
+        <input type="password" id="apiKeyInput" placeholder="输入 API Key（默认仅当次内存生效，不落盘）" />
+
+        <div id="customBaseUrlBox" style="display:none">
+          <label>自定义 Base URL（OpenAI 兼容接口地址）</label>
+          <input type="text" id="baseUrlInput" placeholder="http://127.0.0.1:8000/v1" />
+        </div>
+
+        <div class="checkbox-row">
+          <input type="checkbox" id="saveKeyCheck" />
+          <span>将此 API Key 加密权限 (0600) 保存到本机配置，下次免填</span>
+        </div>
+      </div>
+
+      <!-- TAB B: ACCOUNT LOGIN -->
+      <div id="pane_cli_login" style="display:none">
+        <div class="account-cards" id="accountCardsContainer"></div>
+
+        <div class="grid-2" style="margin-top:8px">
+          <div>
+            <label>规划主模型 (L2)</label>
+            <input type="text" id="loginDeepModel" placeholder="默认订阅旗舰模型" />
+          </div>
+          <div>
+            <label>省配额修错模型 (L1)</label>
+            <input type="text" id="loginFastModel" placeholder="默认轻量模型省RPD" />
+          </div>
+        </div>
+
+        <label style="margin-top:10px">可选混搭：底层 L1 修错分流到国产低价 API（极致省订阅配额）</label>
+        <div class="grid-2">
+          <select id="hybridFastProvider">
+            <option value="">不混搭（全部走当前登录账号）</option>
+            <option value="deepseek">DeepSeek (deepseek-chat)</option>
+            <option value="qwen">Qwen 通义千问 (qwen-plus)</option>
+            <option value="zhipu">智谱 GLM (glm-4-flash)</option>
+            <option value="siliconflow">硅基流动 (Qwen2.5-Coder-32B)</option>
+          </select>
+          <input type="password" id="hybridFastKey" placeholder="可选：混搭国模 API Key" />
+        </div>
+      </div>
+
+      <!-- TAB C: OFFLINE SYMBOLIC -->
+      <div id="pane_offline" style="display:none; font-size:12.5px; color:var(--muted); line-height:1.6;">
+        无需任何 API Key 或账号登录：直接调度本地 <b>SymPy CAS 反例猎手</b> + <b>Lean 4 L0 零成本战术引擎（<code>forge_ring</code> / <code>omega</code> / <code>decide</code>）</b> + <b>有界范围机器检验证书生成器</b>。适合秒级实测内置孙智伟猜想基准集！
+      </div>
+    </div>
+
+    <!-- 2. PROBLEM & SUN CONJECTURE PRESETS -->
+    <div class="card">
+      <div class="card-title">
+        <span>2. 输入数学猜想 / 命题</span>
+        <small>内置孙智伟猜想基准库</small>
+      </div>
+
+      <label>快速载入孙智伟教授猜想与测试案例（可选）</label>
+      <select id="benchmarkSelect" onchange="onBenchmarkSelect()">
+        <option value="">-- 自定义输入任意数学猜想或选择下方预设 --</option>
+      </select>
+
+      <label>问题或开放猜想描述（支持中文 / 英文 / LaTeX，也可直接填预设 ID）</label>
+      <textarea id="problemInput" placeholder="例如：对任意正整数 n ≥ 1，总存在 k ∈ {0, 1, ..., n} 使得 n + k 与 n + k^2 同时为素数。"></textarea>
+    </div>
+
+    <!-- 3. COST / TIME / REQUEST LIMITS & LAUNCH -->
+    <div class="card">
+      <div class="card-title">
+        <span>3. 金额、时间与请求上限</span>
+        <small>到线自动熔断并导出已验证引理</small>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label>金额上限 (USD $)</label>
+          <input type="number" id="maxCostInput" step="0.05" min="0" value="0.30" />
+        </div>
+        <div>
+          <label>时间上限 (秒)</label>
+          <input type="number" id="maxTimeInput" step="10" min="10" max="3600" value="120" />
+        </div>
+        <div>
+          <label>最大 LLM 请求次数</label>
+          <input type="number" id="maxReqInput" step="1" min="0" max="100" value="8" />
+        </div>
+        <div>
+          <label>CAS 反例搜索上界 (N)</label>
+          <input type="number" id="casBoundInput" step="500" min="50" max="100000" value="2000" />
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px; margin-top:16px;">
+        <button class="btn btn-primary" id="launchBtn" onclick="launchSolve()">🚀 一键启动五阶段证明与验证</button>
+        <button class="btn btn-danger" id="cancelBtn" style="display:none" onclick="cancelSolve()">⏹ 停止并导出</button>
+      </div>
+    </div>
+
+    <!-- RECENT HISTORY -->
+    <div class="card">
+      <div class="card-title">
+        <span>近期验证记录</span>
+        <small>点击可回看报告与 Lean 源码</small>
+      </div>
+      <div class="history-list" id="historyList"></div>
+    </div>
+  </section>
+
+  <!-- RIGHT WORKSPACE: PROGRESS + REPORT + LEAN 4 SOURCE -->
+  <section>
+    <!-- 5-STAGE STEPPER -->
+    <div class="stepper">
+      <div class="step-box" id="st_1"><strong>STAGE 1</strong>命题形式化与审计</div>
+      <div class="step-box" id="st_2"><strong>STAGE 2</strong>CAS 反例猎手探测</div>
+      <div class="step-box" id="st_3"><strong>STAGE 3</strong>引理树战略拆解</div>
+      <div class="step-box" id="st_4"><strong>STAGE 4</strong>L0/L1/L2 填坑验证</div>
+      <div class="step-box" id="st_5"><strong>STAGE 5</strong>内核公理终审与报告</div>
+    </div>
+
+    <!-- LIVE CONSOLE -->
+    <div class="log-stream" id="logStream">
+      <div class="log-line"><span class="st">[READY]</span> 选择左侧认证方式与猜想（如孙智伟 <code>arXiv:1211.1588</code> 猜想或二次型行列式定理），点击「一键启动」即可实时观看五阶段形式化攻坚过程。</div>
+    </div>
+
+    <!-- VERDICT & METRICS BANNER -->
+    <div class="verdict-banner" id="verdictBanner">
+      <div>
+        <div style="font-size:12px; color:var(--muted)" id="resultTitle">等待启动任务</div>
+        <div style="font-size:18px; font-weight:800; margin-top:2px" id="resultVerdict">—</div>
+      </div>
+      <div class="metrics-row">
+        <div class="metric-chip">内核公理审计: <b id="mAxiom">—</b></div>
+        <div class="metric-chip">耗时: <b id="mTime">0.0s</b></div>
+        <div class="metric-chip">LLM 请求: <b id="mReqs">0</b></div>
+        <div class="metric-chip">L0 零成本填坑: <b id="mL0" style="color:#4ade80">0</b></div>
+        <div class="metric-chip">费用: <b id="mCost">$0.0000</b></div>
+      </div>
+    </div>
+
+    <!-- VIEW SWITCHER -->
+    <div class="view-bar">
+      <div class="view-modes">
+        <button class="btn" id="viewSplitBtn" onclick="setPaneView('split')" style="border-color:var(--accent)">双栏并排 (Report + Lean)</button>
+        <button class="btn" id="viewReportBtn" onclick="setPaneView('report')">仅看研究报告</button>
+        <button class="btn" id="viewLeanBtn" onclick="setPaneView('lean')">仅看 Lean 4 源码</button>
+      </div>
+      <div style="font-size:12px; color:var(--muted)" id="artifactPathHint"></div>
+    </div>
+
+    <!-- DUAL OUTPUT PANES -->
+    <div class="dual-pane" id="dualPane">
+      <!-- REPORT PANE -->
+      <div class="pane" id="reportPane">
+        <div class="pane-head">
+          <span>📄 形式化研究报告 (Research Report)</span>
+          <div class="pane-actions">
+            <button class="btn" onclick="copyText('report')">复制 Markdown</button>
+            <button class="btn" onclick="downloadFile('report')">⬇ 下载 .md</button>
+          </div>
+        </div>
+        <div class="pane-body md-view" id="reportContent">
+          <p style="color:var(--muted)">运行完成后，这里将完整展示问题分析、Stage 2 CAS 反例/规律线索、<code>#print axioms</code> 内核公理足迹及额度消耗账单。</p>
+        </div>
+      </div>
+
+      <!-- LEAN 4 SOURCE PANE -->
+      <div class="pane" id="leanPane">
+        <div class="pane-head">
+          <span>🔬 Lean 4 验证源码 (Kernel-Verified Source)</span>
+          <div class="pane-actions">
+            <button class="btn" onclick="copyText('lean')">复制 .lean</button>
+            <button class="btn" onclick="downloadFile('lean')">⬇ 下载 .lean</button>
+          </div>
+        </div>
+        <div class="pane-body">
+          <pre class="lean-code" id="leanContent">-- 运行完成后，这里将输出通过 Lean 4.16 内核校验的完整形式化证明或反例证伪源码。</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- OFFICIAL ACCOUNT LOGIN MODAL -->
+<div class="modal-backdrop" id="loginModal">
+  <div class="modal">
+    <h3 id="modalTitle">连接官方账号</h3>
+    <div id="modalBody" style="font-size:13px; color:var(--muted); line-height:1.6;"></div>
+    <div id="modalCodeInputWrap" style="display:none; margin-top:12px;">
+      <label>若授权页面提示输入回调授权码 (Authorization Code)，粘贴到此处提交：</label>
+      <div style="display:flex; gap:8px;">
+        <input type="text" id="oauthCodeInput" placeholder="粘贴授权码..." />
+        <button class="btn" onclick="submitOAuthCode()">提交</button>
+      </div>
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
+      <button class="btn" onclick="closeLoginModal()">关闭并刷新状态</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let BOOT = null;
+  let currentAuthTab = 'api_key';
+  let selectedAccountProvider = 'gemini-login';
+  let activeJobId = null;
+  let activeEventSource = null;
+  let activeLoginSessionId = null;
+  let loginPollTimer = null;
+  let rawReportMd = '';
+  let rawLeanCode = '';
+  let currentConjectureId = 'conjecture';
+
+  async function initApp() {
+    const res = await fetch('/api/bootstrap');
+    BOOT = await res.json();
+
+    // Header health
+    document.getElementById('leanDot').className = 'dot ' + (BOOT.health.lean_available ? '' : 'warn');
+    document.getElementById('leanStatusText').textContent = BOOT.health.lean_available
+      ? BOOT.health.lean_version.split(',')[0]
+      : 'Lean 4 未安装';
+    document.getElementById('casStatusText').textContent = BOOT.health.sympy_version
+      ? `SymPy CAS ${BOOT.health.sympy_version}`
+      : 'SymPy 未安装';
+    document.getElementById('totalL0Saved').textContent =
+      (BOOT.ledger && BOOT.ledger.totals && BOOT.ledger.totals.total_zero_cost_closed) || 0;
+
+    // Populate API key providers (CN first, then US Big 3, then LOCAL)
+    const apiSelect = document.getElementById('apiProviderSelect');
+    apiSelect.innerHTML = '';
+    const groups = [
+      { label: '🇨🇳 国产高性价比模型 (推荐省额度)', filter: p => p.auth_mode === 'api_key' && p.region === 'CN' },
+      { label: '🇺🇸 海外三巨头 API (Gemini / OpenAI / Claude)', filter: p => p.auth_mode === 'api_key' && p.region === 'US' },
+      { label: '🖥 本地 / 自定义开源证明模型 (vLLM / Goedel-Prover)', filter: p => p.auth_mode === 'api_key' && p.region === 'LOCAL' },
+    ];
+    groups.forEach(g => {
+      const og = document.createElement('optgroup');
+      og.label = g.label;
+      BOOT.providers.filter(g.filter).forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `${p.display_name}${p.has_saved_key ? ' [已配置密钥]' : ''}`;
+        og.appendChild(opt);
+      });
+      apiSelect.appendChild(og);
+    });
+    apiSelect.value = 'gemini';
+    onApiProviderChange();
+
+    // Populate Official Account Login cards
+    renderAccountCards();
+
+    // Populate Zhi-Wei Sun Benchmarks
+    const bSel = document.getElementById('benchmarkSelect');
+    bSel.innerHTML = '<option value="">-- 自定义输入任意数学猜想，或一键载入孙智伟教授猜想案例 --</option>';
+    const statusTag = {
+      proved_theorem: '【可证定理】',
+      counterexample_variant: '【反例猎杀】',
+      open_conjecture: '【未解开放猜想】',
+    };
+    BOOT.benchmarks.forEach(b => {
+      const opt = document.createElement('option');
+      opt.value = b.id;
+      opt.textContent = `${statusTag[b.literature_status] || ''} ${b.title} (${b.id})`;
+      bSel.appendChild(opt);
+    });
+
+    // Defaults
+    document.getElementById('maxCostInput').value = BOOT.defaults.max_cost_usd;
+    document.getElementById('maxTimeInput').value = BOOT.defaults.max_time_sec;
+    document.getElementById('maxReqInput').value = BOOT.defaults.max_requests;
+    document.getElementById('casBoundInput').value = BOOT.defaults.cas_bound;
+
+    // Preselect a famous Sun benchmark for smooth 1-click demo
+    bSel.value = 'sun_det_quadratic_rank_collapse';
+    onBenchmarkSelect();
+
+    renderHistory((BOOT.ledger && BOOT.ledger.recent_runs) || []);
+  }
+
+  function renderAccountCards() {
+    const container = document.getElementById('accountCardsContainer');
+    container.innerHTML = '';
+    const svcMap = {
+      'gemini-login': { svc: 'gemini', title: 'Google Gemini 账号 (Gemini Pro / Ultra)' },
+      'chatgpt-login': { svc: 'chatgpt', title: 'OpenAI ChatGPT 账号 (Plus / Pro / Team)' },
+      'claude-login': { svc: 'claude', title: 'Anthropic Claude Code 账号 (Pro / Max)' },
+    };
+    BOOT.providers.filter(p => p.auth_mode === 'cli_login').forEach(p => {
+      const meta = svcMap[p.id];
+      const div = document.createElement('div');
+      div.className = 'acct-item ' + (selectedAccountProvider === p.id ? 'selected' : '');
+      div.onclick = () => selectAccountCard(p.id);
+      div.innerHTML = `
+        <div class="acct-top">
+          <span class="acct-name">${meta.title}</span>
+          <span class="badge ${p.cli_installed ? 'ok' : 'warn'}">${p.cli_installed ? '官方 CLI 就绪' : '待安装官方 CLI'}</span>
+        </div>
+        <div class="acct-sub">${escapeHtml(p.cli_hint || p.notes)}</div>
+        <div class="acct-actions">
+          <button class="btn" onclick="event.stopPropagation(); openAccountLogin('${meta.svc}')">
+            🔗 ${p.cli_installed ? '网页发起官方登录 / 设备码授权' : '查看一键安装与登录指引'}
+          </button>
+        </div>
+      `;
+      container.appendChild(div);
+    });
+    syncLoginModels();
+  }
+
+  function selectAccountCard(pid) {
+    selectedAccountProvider = pid;
+    renderAccountCards();
+  }
+
+  function syncLoginModels() {
+    const p = BOOT.providers.find(x => x.id === selectedAccountProvider);
+    if (!p) return;
+    document.getElementById('loginDeepModel').value = p.default_deep_model || '';
+    document.getElementById('loginFastModel').value = p.default_fast_model || '';
+  }
+
+  function switchAuthTab(tab) {
+    currentAuthTab = tab;
+    ['api_key', 'cli_login', 'offline'].forEach(t => {
+      document.getElementById('tab_' + t).classList.toggle('active', t === tab);
+      document.getElementById('pane_' + t).style.display = (t === tab) ? 'block' : 'none';
+    });
+  }
+
+  function onApiProviderChange() {
+    const pid = document.getElementById('apiProviderSelect').value;
+    const p = BOOT.providers.find(x => x.id === pid);
+    if (!p) return;
+    document.getElementById('apiDeepModel').value = p.default_deep_model || '';
+    document.getElementById('apiFastModel').value = p.default_fast_model || '';
+    document.getElementById('savedKeyHint').textContent = p.has_saved_key ? '✓ 本机已存有密钥，留空即可直接复用' : '';
+    document.getElementById('baseUrlInput').value = p.default_base_url || '';
+    document.getElementById('customBaseUrlBox').style.display = (pid === 'custom') ? 'block' : 'none';
+  }
+
+  function onBenchmarkSelect() {
+    const bid = document.getElementById('benchmarkSelect').value;
+    if (!bid) return;
+    const b = BOOT.benchmarks.find(x => x.id === bid);
+    if (b) {
+      document.getElementById('problemInput').value = b.statement;
+    }
+  }
+
+  function resolveTargetInput() {
+    const bid = document.getElementById('benchmarkSelect').value;
+    const text = document.getElementById('problemInput').value.trim();
+    if (bid) {
+      const b = BOOT.benchmarks.find(x => x.id === bid);
+      if (b && text === b.statement.trim()) {
+        return bid; // Use audited benchmark ID when statement wasn't modified
+      }
+    }
+    return text;
+  }
+
+  function resetStepper() {
+    for (let i = 1; i <= 5; i++) {
+      document.getElementById('st_' + i).className = 'step-box';
+    }
+  }
+
+  function updateStepperFromStage(stageStr) {
+    const s = stageStr.toUpperCase();
+    let idx = 1;
+    if (s.includes('STAGE 2')) idx = 2;
+    else if (s.includes('STAGE 3')) idx = 3;
+    else if (s.includes('STAGE 4') || s.includes('DISPROOF') || s.includes('REPAIR')) idx = 4;
+    else if (s.includes('STAGE 5')) idx = 5;
+
+    for (let i = 1; i < idx; i++) {
+      document.getElementById('st_' + i).className = 'step-box done';
+    }
+    document.getElementById('st_' + idx).className = 'step-box active';
+  }
+
+  function appendLog(stage, msg, elapsedSec) {
+    const box = document.getElementById('logStream');
+    const div = document.createElement('div');
+    div.className = 'log-line';
+    const tm = (elapsedSec !== undefined) ? `<span class="tm">+${elapsedSec.toFixed(1)}s</span>` : '';
+    div.innerHTML = `${tm}<span class="st">[${escapeHtml(stage)}]</span> ${escapeHtml(msg)}`;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function launchSolve() {
+    const target = resolveTargetInput();
+    if (!target) {
+      alert('请先输入数学问题或选择一个孙智伟猜想案例！');
+      return;
+    }
+
+    let payload = {
+      target: target,
+      max_cost_usd: parseFloat(document.getElementById('maxCostInput').value || '0.3'),
+      max_time_sec: parseInt(document.getElementById('maxTimeInput').value || '120', 10),
+      max_requests: parseInt(document.getElementById('maxReqInput').value || '8', 10),
+      cas_bound: parseInt(document.getElementById('casBoundInput').value || '2000', 10),
+    };
+
+    if (currentAuthTab === 'api_key') {
+      payload.provider = document.getElementById('apiProviderSelect').value;
+      payload.deep_model = document.getElementById('apiDeepModel').value.trim();
+      payload.fast_model = document.getElementById('apiFastModel').value.trim();
+      payload.api_key = document.getElementById('apiKeyInput').value.trim();
+      payload.base_url = document.getElementById('baseUrlInput').value.trim();
+      payload.save_key = document.getElementById('saveKeyCheck').checked;
+    } else if (currentAuthTab === 'cli_login') {
+      payload.provider = selectedAccountProvider;
+      payload.deep_model = document.getElementById('loginDeepModel').value.trim();
+      payload.fast_model = document.getElementById('loginFastModel').value.trim();
+      const hyb = document.getElementById('hybridFastProvider').value;
+      if (hyb) {
+        payload.fast_provider = hyb;
+        payload.fast_model = '';
+        payload.fast_api_key = document.getElementById('hybridFastKey').value.trim();
+      }
+    } else {
+      payload.provider = 'offline';
+    }
+
+    document.getElementById('launchBtn').disabled = true;
+    document.getElementById('cancelBtn').style.display = 'inline-flex';
+    document.getElementById('logStream').innerHTML = '';
+    resetStepper();
+    document.getElementById('st_1').className = 'step-box active';
+    document.getElementById('resultTitle').textContent = '正在执行五阶段形式化攻坚...';
+    document.getElementById('resultVerdict').textContent = 'RUNNING...';
+    document.getElementById('verdictBanner').className = 'verdict-banner';
+
+    try {
+      const resp = await fetch('/api/solve/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || '启动失败');
+      }
+      activeJobId = data.job_id;
+      subscribeJobSSE(activeJobId);
+    } catch (err) {
+      appendLog('ERROR', err.message, 0);
+      document.getElementById('launchBtn').disabled = false;
+      document.getElementById('cancelBtn').style.display = 'none';
+    }
+  }
+
+  function subscribeJobSSE(jobId) {
+    if (activeEventSource) {
+      activeEventSource.close();
+    }
+    const es = new EventSource(`/api/solve/stream/${jobId}`);
+    activeEventSource = es;
+
+    es.addEventListener('stage', (e) => {
+      const ev = JSON.parse(e.data);
+      updateStepperFromStage(ev.stage);
+      appendLog(ev.stage, ev.message, ev.elapsed_sec);
+      document.getElementById('mTime').textContent = `${ev.elapsed_sec.toFixed(1)}s`;
+    });
+
+    es.addEventListener('done', async (e) => {
+      es.close();
+      activeEventSource = null;
+      document.getElementById('launchBtn').disabled = false;
+      document.getElementById('cancelBtn').style.display = 'none';
+
+      const payload = JSON.parse(e.data);
+      if (payload.outcome) {
+        renderOutcome(payload.outcome);
+      } else if (payload.error) {
+        appendLog('ERROR', payload.error);
+        document.getElementById('resultVerdict').textContent = 'ERROR';
+      }
+      // Refresh ledger & history
+      const lres = await fetch('/api/ledger');
+      const ldata = await lres.json();
+      document.getElementById('totalL0Saved').textContent =
+        (ldata.totals && ldata.totals.total_zero_cost_closed) || 0;
+      renderHistory(ldata.recent_runs || []);
+    });
+
+    es.onerror = () => {
+      es.close();
+      pollJobFallback(jobId);
+    };
+  }
+
+  async function pollJobFallback(jobId) {
+    const r = await fetch(`/api/solve/job/${jobId}`);
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d.status === 'running') {
+      setTimeout(() => pollJobFallback(jobId), 800);
+    } else {
+      document.getElementById('launchBtn').disabled = false;
+      document.getElementById('cancelBtn').style.display = 'none';
+      if (d.outcome) renderOutcome(d.outcome);
+    }
+  }
+
+  async function cancelSolve() {
+    if (!activeJobId) return;
+    await fetch(`/api/solve/cancel/${activeJobId}`, { method: 'POST' });
+  }
+
+  function renderOutcome(out) {
+    for (let i = 1; i <= 5; i++) {
+      document.getElementById('st_' + i).className = 'step-box done';
+    }
+    currentConjectureId = out.conjecture_id || 'conjecture';
+    rawReportMd = out.report_markdown || '';
+    rawLeanCode = out.final_lean_code || '';
+
+    const banner = document.getElementById('verdictBanner');
+    let cls = 'verdict-banner ';
+    if (out.verdict === 'PROVED_BY_LEAN_KERNEL') cls += 'proved';
+    else if (out.verdict === 'DISPROVED_BY_LEAN_KERNEL') cls += 'disproved';
+    else if (out.verdict === 'PARTIAL_PROGRESS_WITH_BOUNDED_CERTIFICATE') cls += 'partial';
+    banner.className = cls;
+
+    const verdictZh = {
+      PROVED_BY_LEAN_KERNEL: '✅ Lean 4 内核完全证明通过 (PROVED_BY_LEAN_KERNEL)',
+      DISPROVED_BY_LEAN_KERNEL: '🎯 捕获反例并通过 Lean 4 内核严格证伪 (DISPROVED_BY_LEAN_KERNEL)',
+      PARTIAL_PROGRESS_WITH_BOUNDED_CERTIFICATE: '🛡 开放猜想有界证书 + 归约引理内核验证通过 (CERTIFIED_PARTIAL_PROGRESS)',
+      EXPLORED_NEEDS_LLM_FOR_PROOF: '🔎 已完成探测（需配置大模型继续完成开放证明）',
+    };
+    document.getElementById('resultTitle').textContent = out.title;
+    document.getElementById('resultVerdict').textContent = verdictZh[out.verdict] || out.verdict;
+
+    const audOk = out.audit && out.audit.passed;
+    document.getElementById('mAxiom').textContent = audOk ? '0 sorry · Axiom Clean ✓' : '未闭合';
+    document.getElementById('mAxiom').style.color = audOk ? '#4ade80' : '#fbbf24';
+    document.getElementById('mTime').textContent = `${((out.elapsed_ms || 0) / 1000).toFixed(2)}s`;
+    const led = out.ledger || {};
+    document.getElementById('mReqs').textContent = `${led.requests_used || 0}`;
+    document.getElementById('mL0').textContent = `${led.zero_cost_holes_closed || 0}`;
+    document.getElementById('mCost').textContent = `$${(led.cost_usd || 0).toFixed(5)}`;
+
+    document.getElementById('reportContent').innerHTML = renderMarkdown(rawReportMd);
+    document.getElementById('leanContent').innerHTML = highlightLean(rawLeanCode);
+    document.getElementById('artifactPathHint').textContent =
+      `已持久化: lean_workspace/Verified/${currentConjectureId}.lean`;
+  }
+
+  function renderHistory(runs) {
+    const box = document.getElementById('historyList');
+    if (!runs || !runs.length) {
+      box.innerHTML = '<div style="font-size:12px; color:var(--muted)">暂无历史运行记录</div>';
+      return;
+    }
+    box.innerHTML = '';
+    runs.forEach(r => {
+      const div = document.createElement('div');
+      div.className = 'history-item';
+      div.onclick = () => loadPastArtifact(r.conjecture_id, r.verdict);
+      const shortV = (r.verdict || '').replace('_BY_LEAN_KERNEL', '').replace('PARTIAL_PROGRESS_WITH_', '');
+      div.innerHTML = `
+        <span style="color:#93c5fd; font-weight:600">${escapeHtml(r.conjecture_id)}</span>
+        <span style="color:var(--muted)">${escapeHtml(shortV)} · L0:${r.zero_cost_closed} · $${Number(r.cost_usd || 0).toFixed(4)}</span>
+      `;
+      box.appendChild(div);
+    });
+  }
+
+  async function loadPastArtifact(cid, verdict) {
+    const r = await fetch(`/api/artifact?conjecture_id=${encodeURIComponent(cid)}`);
+    const d = await r.json();
+    if (!d.lean_code && !d.report_markdown) return;
+    currentConjectureId = cid;
+    rawLeanCode = d.lean_code || '';
+    rawReportMd = d.report_markdown || '';
+    document.getElementById('resultTitle').textContent = `历史产物: ${cid}`;
+    document.getElementById('resultVerdict').textContent = verdict || cid;
+    document.getElementById('reportContent').innerHTML = renderMarkdown(rawReportMd);
+    document.getElementById('leanContent').innerHTML = highlightLean(rawLeanCode);
+  }
+
+  // Official Account Login Modal Flow
+  async function openAccountLogin(service) {
+    document.getElementById('loginModal').classList.add('open');
+    document.getElementById('modalTitle').textContent = `官方账号登录授权 (${service.toUpperCase()})`;
+    document.getElementById('modalBody').innerHTML = '正在检查本机官方 CLI 并启动安全 OAuth / 设备码会话...';
+    document.getElementById('modalCodeInputWrap').style.display = 'none';
+
+    const r = await fetch('/api/auth/cli-login/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ service }),
+    });
+    const d = await r.json();
+    if (d.status === 'cli_missing') {
+      document.getElementById('modalBody').innerHTML = `
+        <p>${escapeHtml(d.message)}</p>
+        <p><b>第一步（安装官方 CLI）：</b></p>
+        <pre style="background:#090d1a;padding:10px;border-radius:8px;color:#7dd3fc">${escapeHtml(d.install_cmd)}</pre>
+        <p><b>第二步（完成官方浏览器 OAuth 登录）：</b></p>
+        <pre style="background:#090d1a;padding:10px;border-radius:8px;color:#4ade80">${escapeHtml(d.login_cmd)}</pre>
+        <p style="font-size:12px">注：受 OpenAI / Anthropic / Google 官方安全规范保护，第三方网页不伪造消费级订阅密码框，而是通过本机官方 CLI 的 OAuth / 设备码安全完成授权；若无需使用包月订阅，也可直接切回「🔑 API Key 接入」零安装即刻运行。</p>
+      `;
+      return;
+    }
+
+    activeLoginSessionId = d.session_id;
+    renderLoginSessionState(d);
+    if (loginPollTimer) clearInterval(loginPollTimer);
+    loginPollTimer = setInterval(async () => {
+      if (!activeLoginSessionId) return;
+      const pr = await fetch(`/api/auth/cli-login/poll/${activeLoginSessionId}`);
+      if (!pr.ok) return;
+      const pd = await pr.json();
+      renderLoginSessionState(pd);
+      if (pd.status !== 'running') {
+        clearInterval(loginPollTimer);
+      }
+    }, 1200);
+  }
+
+  function renderLoginSessionState(d) {
+    let html = `<p>会话状态: <b>${escapeHtml(d.status.toUpperCase())}</b></p>`;
+    if (d.device_code) {
+      html += `<p>请在下方官方授权页输入一次性设备码：</p><div class="code-pill">${escapeHtml(d.device_code)}</div>`;
+    }
+    if (d.auth_url) {
+      html += `<p><a href="${escapeHtml(d.auth_url)}" target="_blank" rel="noopener" style="color:#38bdf8;font-weight:700">👉 点击此处在新标签页打开官方登录授权页面</a></p>`;
+    }
+    if (d.output) {
+      html += `<pre style="background:#090d1a;padding:10px;border-radius:8px;max-height:170px;overflow:auto;font-size:11.5px;white-space:pre-wrap">${escapeHtml(d.output)}</pre>`;
+    }
+    document.getElementById('modalBody').innerHTML = html;
+    document.getElementById('modalCodeInputWrap').style.display = (d.status === 'running') ? 'block' : 'none';
+  }
+
+  async function submitOAuthCode() {
+    const code = document.getElementById('oauthCodeInput').value.trim();
+    if (!code || !activeLoginSessionId) return;
+    const r = await fetch(`/api/auth/cli-login/input/${activeLoginSessionId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    const d = await r.json();
+    document.getElementById('oauthCodeInput').value = '';
+    renderLoginSessionState(d);
+  }
+
+  async function closeLoginModal() {
+    document.getElementById('loginModal').classList.remove('open');
+    if (loginPollTimer) clearInterval(loginPollTimer);
+    activeLoginSessionId = null;
+    await initApp();
+  }
+
+  function setPaneView(mode) {
+    const dp = document.getElementById('dualPane');
+    const rp = document.getElementById('reportPane');
+    const lp = document.getElementById('leanPane');
+    ['Split', 'Report', 'Lean'].forEach(n => {
+      document.getElementById('view' + n + 'Btn').style.borderColor =
+        (n.toLowerCase() === mode) ? 'var(--accent)' : 'var(--border)';
+    });
+    if (mode === 'split') {
+      dp.classList.remove('single');
+      rp.style.display = 'flex';
+      lp.style.display = 'flex';
+    } else if (mode === 'report') {
+      dp.classList.add('single');
+      rp.style.display = 'flex';
+      lp.style.display = 'none';
+    } else {
+      dp.classList.add('single');
+      rp.style.display = 'none';
+      lp.style.display = 'flex';
+    }
+  }
+
+  function copyText(kind) {
+    const txt = (kind === 'lean') ? rawLeanCode : rawReportMd;
+    if (!txt) return;
+    navigator.clipboard.writeText(txt);
+  }
+
+  function downloadFile(kind) {
+    const txt = (kind === 'lean') ? rawLeanCode : rawReportMd;
+    if (!txt) return;
+    const ext = (kind === 'lean') ? '.lean' : '_report.md';
+    const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${currentConjectureId}${ext}`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function highlightLean(code) {
+    let h = escapeHtml(code);
+    h = h.replace(/(--[^\n]*)/g, '<span class="cmt">$1</span>');
+    h = h.replace(/\b(import|open|namespace|end|theorem|lemma|def|abbrev|have|let|by|intro|intros|exact|rw|unfold|cases|induction|with|match|if|then|else|fun|forall|exists|where)\b/g, '<span class="kw">$1</span>');
+    h = h.replace(/\b(decide|omega|forge_ring|simp|simp_all|rfl|trivial|contradiction|sorry)\b/g, '<span class="tac">$1</span>');
+    h = h.replace(/\b(Nat|Int|Bool|Prop|PrimeNat|ModEq|IsSquareNat|IsSquareInt)\b/g, '<span class="typ">$1</span>');
+    return h;
+  }
+
+  function renderMarkdown(md) {
+    if (!md) return '';
+    // Extract fenced code blocks first
+    const blocks = [];
+    let text = md.replace(/```([a-zA-Z0-9_]*)\n([\s\S]*?)```/g, (_, lang, body) => {
+      const idx = blocks.length;
+      const inner = (lang.startsWith('lean')) ? highlightLean(body) : escapeHtml(body);
+      blocks.push(`<pre><code>${inner}</code></pre>`);
+      return `@@CODEBLOCK_${idx}@@`;
+    });
+
+    const lines = text.split('\n');
+    let out = [];
+    let inList = false;
+    let inTable = false;
+
+    for (let i = 0; i < lines.length; i++) {
+      let line = lines[i];
+      if (/^@@CODEBLOCK_\d+@@$/.test(line.trim())) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        if (inTable) { out.push('</tbody></table>'); inTable = false; }
+        out.push(line.trim());
+        continue;
+      }
+      if (line.startsWith('|') && line.endsWith('|')) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        const cells = line.split('|').slice(1, -1).map(c => inlineMd(c.trim()));
+        if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
+        if (!inTable) {
+          out.push('<table><thead><tr>' + cells.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>');
+          inTable = true;
+        } else {
+          out.push('<tr>' + cells.map(c => `<td>${c}</td>`).join('') + '</tr>');
+        }
+        continue;
+      } else if (inTable) {
+        out.push('</tbody></table>');
+        inTable = false;
+      }
+
+      if (line.startsWith('# ')) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<h1>${inlineMd(line.slice(2))}</h1>`);
+      } else if (line.startsWith('## ')) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<h2>${inlineMd(line.slice(3))}</h2>`);
+      } else if (line.startsWith('### ')) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<h3>${inlineMd(line.slice(4))}</h3>`);
+      } else if (line.trim().startsWith('- ')) {
+        if (!inList) { out.push('<ul>'); inList = true; }
+        out.push(`<li>${inlineMd(line.trim().slice(2))}</li>`);
+      } else if (line.trim() === '') {
+        if (inList) { out.push('</ul>'); inList = false; }
+      } else {
+        out.push(`<p>${inlineMd(line)}</p>`);
+      }
+    }
+    if (inList) out.push('</ul>');
+    if (inTable) out.push('</tbody></table>');
+
+    let html = out.join('\n');
+    blocks.forEach((b, idx) => {
+      html = html.replace(`@@CODEBLOCK_${idx}@@`, b);
+    });
+    return html;
+  }
+
+  function inlineMd(s) {
+    let h = escapeHtml(s);
+    h = h.replace(/`([^`]+)`/g, '<code>$1</code>');
+    h = h.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    return h;
+  }
+
+  initApp();
+</script>
+</body>
+</html>

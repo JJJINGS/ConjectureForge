@@ -1,7 +1,7 @@
 # ConjectureForge Formal Research Report: 孙智伟素数对猜想的强上界变体 (k ≤ ⌊√n⌋ + 2) —— 反例猎手测试
 
 - **Conjecture ID**: `sun_1211_1588_sqrt_variant`
-- **Run ID**: `run_1797841676_9f0b73`
+- **Run ID**: `run_1798119245_ec89a1`
 - **Citation / Source**: Strengthened boundary variant of Z.-W. Sun, arXiv:1211.1588 Conjecture 1(i)
 - **Final Verdict**: **`DISPROVED_BY_LEAN_KERNEL`**
 - **Verified Lean 4 Artifact**: `lean_workspace/Verified/sun_1211_1588_sqrt_variant.lean`
@@ -12,7 +12,7 @@
 ## 2. Stage 2 CAS Exploration & Counterexample Hunt
 - **Status**: `counterexample_found`
 - **Summary**: Holds for n = 1..20, FALSE at n = 21 (bound k <= 6)
-- **Range Tested**: `1 <= n <= 21` (`21` cases, `645 ms`)
+- **Range Tested**: `1 <= n <= 21` (`21` cases, `591 ms`)
 - **Counterexample**: `{"n": 21, "max_k": 6, "tested_pairs": {"0": [21, 21], "1": [22, 22], "2": [23, 25], "3": [24, 30], "4": [25, 37], "5": [26, 46], "6": [27, 57]}, "true_minimal_k_in_original_sun_conjecture": 16}`
 
 ### Discovered Mathematical Clues
@@ -65,16 +65,17 @@ theorem sun_1211_1588_sqrt_variant_disproved :
 ## 5. Frugal Quota & Cost Ledger
 | Metric | Value |
 | :--- | :--- |
-| **LLM Requests Used** | `0 / 8` |
+| **LLM Requests Used** | `0 / 6` |
 | **Response Cache Hits (0 quota)** | `0` |
 | **L0 Zero-Cost `sorry` Holes Closed** | `0` |
 | **Total Tokens (Prompt + Completion)** | `0` (`0` prefix-cached) |
-| **Estimated API Spend (USD)** | `$0.00000` |
+| **Estimated API Spend (USD)** | `$0.00000 / $0.25` |
+| **Wall-Clock Time** | `1.25s / 60s` |
 
 ## 6. Execution Trace
 - [INIT] Target: 孙智伟素数对猜想的强上界变体 (k ≤ ⌊√n⌋ + 2) —— 反例猎手测试 | Routing: deep=offline:symbolic-engine | fast=offline:symbolic-engine
 - [STAGE 1] Loaded audited Lean 4 specification for `sun_1211_1588_sqrt_variant` (0 LLM requests used).
 - [STAGE 2] Executing SymPy CAS counterexample & pattern discovery sandbox...
-- [STAGE 2] CAS Result (645ms): Holds for n = 1..20, FALSE at n = 21 (bound k <= 6)
+- [STAGE 2] CAS Result (591ms): Holds for n = 1..20, FALSE at n = 21 (bound k <= 6)
 - [DISPROOF] Counterexample found: {"n": 21, "max_k": 6, "tested_pairs": {"0": [21, 21], "1": [22, 22], "2": [23, 25], "3": [24, 30], "4": [25, 37], "5": [26, 46], "6": [27, 57]}, "true_minimal_k_in_original_sun_conjecture": 16}. Synthesizing Lean 4 kernel disproof...
 - [STAGE 5] Lean 4 Kernel CONFIRMED DISPROOF (`sun_1211_1588_sqrt_variant_disproved`) with axioms={'sun_sqrt_variant_no_k_at_21': ['propext', 'Classical.choice', 'Quot.sound'], 'sun_1211_1588_sqrt_variant_disproved': ['propext', 'Classical.choice', 'Quot.sound']}!

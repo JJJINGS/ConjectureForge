@@ -25,6 +25,7 @@ from conjecture_forge.lean.verifier import LeanVerifier
 from conjecture_forge.lean.workspace import LeanWorkspace
 from conjecture_forge.lean.zero_cost import ZeroCostTacticEngine
 from conjecture_forge.mcp_server import ConjectureForgeMCPServer
+from conjecture_forge.web.server import run_web_server
 from conjecture_forge.providers.registry import (
     PROVIDERS,
     check_cli_auth_hint,
@@ -358,12 +359,14 @@ def cmd_verify(lean_file: Path, auto_fill: bool, write_back: bool) -> None:
 @click.option("--provider", default=None, help="Override provider (e.g. `gemini-login`, `deepseek`, `gemini`, `claude-login`, `chatgpt-login`, `offline`).")
 @click.option("--max-requests", type=int, default=None, help="Hard cap on LLM requests for this run.")
 @click.option("--max-cost", type=float, default=None, help="Hard cap on USD spend for this run.")
+@click.option("--max-time", type=int, default=None, help="Hard cap on wall-clock seconds for this run.")
 @click.option("--json-out", is_flag=True, help="Print full machine-readable JSON outcome.")
 def cmd_solve(
     target: str,
     provider: Optional[str],
     max_requests: Optional[int],
     max_cost: Optional[float],
+    max_time: Optional[int],
     json_out: bool,
 ) -> None:
     """Attack a Zhi-Wei Sun benchmark ID or open conjecture through the frugal 5-stage pipeline."""
@@ -372,6 +375,7 @@ def cmd_solve(
         max_requests=max_requests if max_requests is not None else cfg.budget.max_requests,
         max_tokens=cfg.budget.max_tokens,
         max_cost_usd=max_cost if max_cost is not None else cfg.budget.max_cost_usd,
+        max_time_sec=max_time if max_time is not None else cfg.budget.max_time_sec,
         enable_prompt_cache=cfg.budget.enable_prompt_cache,
         enable_response_cache=cfg.budget.enable_response_cache,
         fuse_stage1_and_cas=cfg.budget.fuse_stage1_and_cas,
@@ -487,6 +491,26 @@ def cmd_mcp() -> None:
     """Run the ConjectureForge Model Context Protocol (MCP) stdio server."""
     server = ConjectureForgeMCPServer(PROJECT_ROOT)
     server.serve_forever()
+
+
+@main.command("web")
+@click.option("--host", default="127.0.0.1", show_default=True, help="Bind address (use 0.0.0.0 for remote server access).")
+@click.option("--port", type=int, default=7860, show_default=True, help="HTTP port for ConjectureForge Web Studio.")
+def cmd_web(host: str, port: int) -> None:
+    """Launch the interactive ConjectureForge Web Studio (Model/API/Account Login + Limits + 1-Click Report & Lean 4 Export)."""
+    url = f"http://127.0.0.1:{port}" if host in ("0.0.0.0", "127.0.0.1") else f"http://{host}:{port}"
+    console.print(
+        Panel(
+            f"[bold green]ConjectureForge Web Studio is live![/bold green]\n\n"
+            f"  • Local / Browser URL: [bold cyan]{url}[/bold cyan]\n"
+            f"  • Bind Address:        `{host}:{port}`\n"
+            f"  • Features:            Model & API Key (US/CN) | Official Gemini/ChatGPT/Claude Login | Cost & Time Caps | Live SSE + Report & `.lean` Download\n\n"
+            f"[dim]Press Ctrl+C to stop the server.[/dim]",
+            title="ConjectureForge Web Studio",
+            border_style="cyan",
+        )
+    )
+    run_web_server(host=host, port=port, project_dir=PROJECT_ROOT)
 
 
 if __name__ == "__main__":

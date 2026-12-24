@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import threading
+import time
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
@@ -51,13 +53,33 @@ class FrugalModelRouter:
         run_id: Optional[str] = None,
         override_provider: Optional[str] = None,
         override_budget: Optional[BudgetPolicy] = None,
+        cancel_event: Optional[threading.Event] = None,
     ) -> None:
         self.cfg = cfg
         self.store = store
         self.run_id = run_id
         self.override_provider = resolve_provider_name(override_provider) if override_provider else None
         self.budget = override_budget or cfg.budget
+        self.cancel_event = cancel_event
+        self.start_monotonic = time.monotonic()
         self.ledger = RunLedger()
+
+    def elapsed_sec(self) -> float:
+        return max(0.0, time.monotonic() - self.start_monotonic)
+
+    def remaining_time_sec(self) -> float:
+        if self.budget.max_time_sec <= 0:
+            return 300.0
+        return max(0.0, float(self.budget.max_time_sec) - self.elapsed_sec())
+
+    def check_time_and_cancel(self) -> None:
+        if self.cancel_event is not None and self.cancel_event.is_set():
+            raise BudgetExceededError("Run cancelled by user; exporting verified partial progress.")
+        if self.budget.max_time_sec > 0 and self.elapsed_sec() >= self.budget.max_time_sec:
+            raise BudgetExceededError(
+                f"Reached max_time_sec wall-clock cap ({self.elapsed_sec():.1f}s/{self.budget.max_time_sec}s). "
+                "Stopping cleanly and exporting verified partial progress."
+            )
 
     def detect_available_providers(self) -> list[str]:
         """Priority order: Official subscription CLIs -> Gemini/DeepSeek/Chinese APIs -> US APIs -> Offline."""
@@ -193,7 +215,8 @@ class FrugalModelRouter:
                     from_cache=True,
                 )
 
-        # 2. Enforce strict budget caps BEFORE spending a request
+        # 2. Enforce strict time, cancellation, request, token, and USD budget caps BEFORE spending a request
+        self.check_time_and_cancel()
         if self.ledger.requests_used >= self.budget.max_requests:
             raise BudgetExceededError(
                 f"Reached max_requests cap ({self.ledger.requests_used}/{self.budget.max_requests}). "
@@ -210,6 +233,10 @@ class FrugalModelRouter:
                 "Stopping cleanly and saving all verified partial progress."
             )
 
+        call_timeout = 180
+        if self.budget.max_time_sec > 0:
+            call_timeout = max(5, min(180, int(self.remaining_time_sec()) + 1))
+
         # 3. Invoke provider
         resp = invoke_provider(
             spec=spec,
@@ -220,6 +247,7 @@ class FrugalModelRouter:
             user_prompt=user_prompt,
             temperature=temperature,
             max_output_tokens=max_output_tokens,
+            timeout_sec=call_timeout,
         )
 
         # 4. Update ledger & persist to SQLite

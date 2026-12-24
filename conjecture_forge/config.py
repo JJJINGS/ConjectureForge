@@ -15,11 +15,12 @@ DEFAULT_HOME = Path(os.environ.get("CFORGE_HOME", "~/.conjecture_forge")).expand
 
 @dataclass
 class BudgetPolicy:
-    """Strict per-problem quota & cost guardrails to prevent runaway burn."""
+    """Strict per-problem quota, cost, and wall-clock time guardrails."""
 
     max_requests: int = 8
     max_tokens: int = 64000
     max_cost_usd: float = 0.50
+    max_time_sec: int = 180
     enable_prompt_cache: bool = True
     enable_response_cache: bool = True
     fuse_stage1_and_cas: bool = True
@@ -112,6 +113,7 @@ class ForgeConfig:
                 "max_requests",
                 "max_tokens",
                 "max_cost_usd",
+                "max_time_sec",
                 "enable_prompt_cache",
                 "enable_response_cache",
                 "fuse_stage1_and_cas",

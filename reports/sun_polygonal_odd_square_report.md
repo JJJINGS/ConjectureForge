@@ -1,7 +1,7 @@
 # ConjectureForge Formal Research Report: 孙智伟普适多边形数猜想约化引理（三角形数与奇平方和配方法）
 
 - **Conjecture ID**: `sun_polygonal_odd_square`
-- **Run ID**: `run_1797827505_7194d3`
+- **Run ID**: `run_1798117936_4f5471`
 - **Citation / Source**: Z.-W. Sun, On universal sums of polygonal numbers, Sci. China Math. 58 (2015) / arXiv:0905.0635
 - **Final Verdict**: **`PROVED_BY_LEAN_KERNEL`**
 - **Verified Lean 4 Artifact**: `lean_workspace/Verified/sun_polygonal_odd_square.lean`
@@ -50,7 +50,8 @@ theorem sun_polygonal_odd_square_bridge (x y : Nat) :
 | **Response Cache Hits (0 quota)** | `0` |
 | **L0 Zero-Cost `sorry` Holes Closed** | `2` |
 | **Total Tokens (Prompt + Completion)** | `0` (`0` prefix-cached) |
-| **Estimated API Spend (USD)** | `$0.00000` |
+| **Estimated API Spend (USD)** | `$0.00000 / $0.50` |
+| **Wall-Clock Time** | `2.88s / 180s` |
 
 ## 6. Execution Trace
 - [INIT] Target: 孙智伟普适多边形数猜想约化引理（三角形数与奇平方和配方法） | Routing: deep=offline:symbolic-engine | fast=offline:symbolic-engine

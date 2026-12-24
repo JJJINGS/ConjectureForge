@@ -38,10 +38,13 @@ git clone https://github.com/JJJINGS/ConjectureForge.git
 cd ConjectureForge
 chmod +x cforge
 
-# 1. Check Lean 4.16 kernel, SymPy CAS, and auth providers
-./cforge doctor
+# Option 1: Launch the Full Project Web Studio in your browser!
+./cforge web --host 0.0.0.0 --port 7860
+# Then open http://127.0.0.1:7860 — choose Model & API Key (or login Gemini/ChatGPT/Claude),
+# set max USD cost & wall-clock time limits, click Launch, and download the Report + Lean 4 source!
 
-# 2. Browse the built-in Zhi-Wei Sun conjecture benchmark suite
+# Option 2: Check CLI health & browse Zhi-Wei Sun conjecture benchmarks
+./cforge doctor
 ./cforge list
 ```
 

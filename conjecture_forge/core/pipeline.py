@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -48,6 +49,8 @@ class PipelineOutcome:
     ledger: Dict[str, Any]
     lean_artifact_path: str
     report_path: str
+    report_markdown: str = ""
+    elapsed_ms: int = 0
     stage_logs: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -71,6 +74,7 @@ class ConjecturePipeline:
         override_provider: Optional[str] = None,
         override_budget: Optional[BudgetPolicy] = None,
         on_event: Optional[Callable[[str, str], None]] = None,
+        cancel_event: Optional[threading.Event] = None,
     ) -> None:
         self.project_dir = workspace_root or Path(__file__).resolve().parents[2]
         self.cfg = cfg or ForgeConfig.load(self.project_dir)
@@ -83,6 +87,7 @@ class ConjecturePipeline:
         self.override_provider = override_provider
         self.override_budget = override_budget
         self.on_event = on_event
+        self.cancel_event = cancel_event
 
     def _emit(self, logs: List[str], stage: str, msg: str) -> None:
         entry = f"[{stage}] {msg}"
@@ -103,6 +108,7 @@ class ConjecturePipeline:
             run_id=run_id,
             override_provider=self.override_provider,
             override_budget=self.override_budget,
+            cancel_event=self.cancel_event,
         )
         deep_spec, deep_model = router.resolve_tier("deep")
         fast_spec, fast_model = router.resolve_tier("fast")
@@ -145,18 +151,35 @@ class ConjecturePipeline:
                 )
 
             self._emit(logs, "STAGE 1+2", "Fusing Lean 4 formalization + SymPy CAS probe into 1 frugal request...")
-            fused_resp = router.complete(
-                tier="deep",
-                stage="stage1_2_fused",
-                system_prompt=STATIC_SYSTEM_PROMPT,
-                user_prompt=build_fused_formalize_and_cas_prompt(statement, self.cfg.cas_default_bound),
-            )
-            lean_skeleton, cas_script = self._parse_fused_blocks(fused_resp.text)
-            self._emit(
-                logs,
-                "STAGE 1+2",
-                f"Generated formal spec & CAS script ({fused_resp.total_tokens} tokens, cache={fused_resp.from_cache}).",
-            )
+            try:
+                fused_resp = router.complete(
+                    tier="deep",
+                    stage="stage1_2_fused",
+                    system_prompt=STATIC_SYSTEM_PROMPT,
+                    user_prompt=build_fused_formalize_and_cas_prompt(statement, self.cfg.cas_default_bound),
+                )
+                lean_skeleton, cas_script = self._parse_fused_blocks(fused_resp.text)
+                self._emit(
+                    logs,
+                    "STAGE 1+2",
+                    f"Generated formal spec & CAS script ({fused_resp.total_tokens} tokens, cache={fused_resp.from_cache}).",
+                )
+            except (BudgetExceededError, ProviderInvocationError) as exc:
+                self._emit(logs, "STAGE 1+2", f"Stopped during formalization: {exc}")
+                return self._finalize_outcome(
+                    run_id=run_id,
+                    conjecture_id=conjecture_id,
+                    title=title,
+                    verdict="EXPLORED_NEEDS_LLM_FOR_PROOF",
+                    statement=statement,
+                    cas_report=CASReport("error", str(exc)),
+                    final_code="-- Stopped during Stage 1+2 formalization (check API key / login / time limit).\n",
+                    ver_res=VerificationResult(ok=False, has_sorry=False, axiom_clean=True),
+                    audit_res=AuditResult(passed=False, issues=[str(exc)]),
+                    router=router,
+                    logs=logs,
+                    citation="Custom User Conjecture",
+                )
 
         # Run Stage 2 CAS Probe
         self._emit(logs, "STAGE 2", "Executing SymPy CAS counterexample & pattern discovery sandbox...")
@@ -453,6 +476,7 @@ class ConjecturePipeline:
         report_path.write_text(report_md, encoding="utf-8")
 
         led = router.ledger
+        elapsed_ms = int(router.elapsed_sec() * 1000)
         self.store.finish_run(
             run_id=run_id,
             status="completed",
@@ -480,6 +504,8 @@ class ConjecturePipeline:
             ledger=asdict(led),
             lean_artifact_path=str(lean_path),
             report_path=str(report_path),
+            report_markdown=report_md,
+            elapsed_ms=elapsed_ms,
             stage_logs=logs,
         )
 
@@ -555,7 +581,8 @@ class ConjecturePipeline:
 | **Response Cache Hits (0 quota)** | `{led.cache_hits}` |
 | **L0 Zero-Cost `sorry` Holes Closed** | `{led.zero_cost_holes_closed}` |
 | **Total Tokens (Prompt + Completion)** | `{led.total_tokens}` (`{led.cached_tokens}` prefix-cached) |
-| **Estimated API Spend (USD)** | `${led.cost_usd:.5f}` |
+| **Estimated API Spend (USD)** | `${led.cost_usd:.5f} / ${router.budget.max_cost_usd:.2f}` |
+| **Wall-Clock Time** | `{router.elapsed_sec():.2f}s / {router.budget.max_time_sec}s` |
 
 ## 6. Execution Trace
 {logs_md}
