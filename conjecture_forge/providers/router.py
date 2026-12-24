@@ -198,8 +198,9 @@ class FrugalModelRouter:
         if spec.protocol == "offline":
             raise ProviderInvocationError("Router is in `offline` symbolic mode (no LLM provider configured).")
 
+        owner_id = self.cfg.tenant_user_id or "local_cli"
         cache_key = hashlib.sha256(
-            f"{spec.name}|{model}|{temperature}|{system_prompt}\n<<<SEP>>>\n{user_prompt}".encode("utf-8")
+            f"{owner_id}|{spec.name}|{model}|{temperature}|{system_prompt}\n<<<SEP>>>\n{user_prompt}".encode("utf-8")
         ).hexdigest()
 
         # 1. Zero-quota response cache check
@@ -260,6 +261,6 @@ class FrugalModelRouter:
         if self.store is not None:
             if self.budget.enable_response_cache and resp.text:
                 self.store.put_cached_response(cache_key, spec.name, model, resp.text)
-            self.store.record_llm_call(self.run_id, stage, resp)
+            self.store.record_llm_call(self.run_id, stage, resp, owner_user_id=owner_id)
 
         return resp

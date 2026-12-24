@@ -20,6 +20,7 @@ from conjecture_forge.providers.registry import (
     resolve_api_key,
     resolve_base_url,
 )
+from conjecture_forge.security import redact_secrets
 
 try:
     import requests as _requests
@@ -75,14 +76,31 @@ def compute_cost_usd(
     )
 
 
+def _build_cli_subprocess_env(cfg: ForgeConfig) -> Dict[str, str]:
+    """Builds a clean subprocess environment for official CLIs, enforcing per-tenant HOME isolation in Web mode."""
+    if not cfg.isolated_tenant_mode:
+        return os.environ.copy()
+    # Strip all host secrets; bind HOME strictly to the authenticated user's 0700 tenant directory!
+    safe_env = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "LANG": os.environ.get("LANG", "C.UTF-8"),
+        "NO_COLOR": "1",
+    }
+    if cfg.tenant_home:
+        safe_env["HOME"] = cfg.tenant_home
+        safe_env["XDG_CONFIG_HOME"] = str(os.path.join(cfg.tenant_home, ".config"))
+    return safe_env
+
+
 def _http_post_json(url: str, headers: Dict[str, str], payload: Dict[str, Any], timeout: int = 120) -> Dict[str, Any]:
     body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req_headers = {"Content-Type": "application/json", **headers}
+    safe_url = redact_secrets(url)
     if _requests is not None:
         resp = _requests.post(url, headers=req_headers, data=body_bytes, timeout=timeout)
         if resp.status_code >= 400:
             raise ProviderInvocationError(
-                f"HTTP {resp.status_code} from {url}: {resp.text[:600]}"
+                f"HTTP {resp.status_code} from {safe_url}: {redact_secrets(resp.text[:600])}"
             )
         return resp.json()
 
@@ -91,8 +109,8 @@ def _http_post_json(url: str, headers: Dict[str, str], payload: Dict[str, Any], 
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        err_body = e.read().decode("utf-8", errors="replace")[:600]
-        raise ProviderInvocationError(f"HTTP {e.code} from {url}: {err_body}") from e
+        err_body = redact_secrets(e.read().decode("utf-8", errors="replace")[:600])
+        raise ProviderInvocationError(f"HTTP {e.code} from {safe_url}: {err_body}") from e
 
 
 def _extract_json_object(raw: str) -> Optional[Dict[str, Any]]:
@@ -406,6 +424,7 @@ def _invoke_gemini_cli(
     proc = subprocess.run(
         cmd,
         input=combined_stdin,
+        env=_build_cli_subprocess_env(cfg),
         capture_output=True,
         text=True,
         timeout=timeout_sec,
@@ -501,6 +520,7 @@ def _invoke_codex_cli(
         proc = subprocess.run(
             cmd,
             input=combined_stdin,
+            env=_build_cli_subprocess_env(cfg),
             capture_output=True,
             text=True,
             timeout=timeout_sec,
@@ -569,6 +589,7 @@ def _invoke_claude_cli(
     proc = subprocess.run(
         cmd,
         input=combined_stdin,
+        env=_build_cli_subprocess_env(cfg),
         capture_output=True,
         text=True,
         timeout=timeout_sec,

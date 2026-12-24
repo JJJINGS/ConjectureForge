@@ -38,10 +38,13 @@ git clone https://github.com/JJJINGS/ConjectureForge.git
 cd ConjectureForge
 chmod +x cforge
 
-# Option 1: Launch the Full Project Web Studio in your browser!
+# Option 1: Launch the Multi-User Zero-Trust Project Web Studio!
 ./cforge web --host 0.0.0.0 --port 7860
-# Then open http://127.0.0.1:7860 — choose Model & API Key (or login Gemini/ChatGPT/Claude),
-# set max USD cost & wall-clock time limits, click Launch, and download the Report + Lean 4 source!
+# Open http://127.0.0.1:7860 (or bind behind Nginx/Caddy HTTPS for public multi-user login):
+# - Public multi-user accounts (PBKDF2-SHA256 310k + AES-256-GCM password-derived personal key vault)
+# - Ephemeral private guest sandboxes (auto-wiped on sign-out) & 1-click OpenRouter Web OAuth PKCE
+# - 4 instant color themes (Ivory Paper / Obsidian / Cambridge / Nordic) & 1-click 中文 / EN toggle
+# - Cost ($), Wall-Clock Time (s), Request caps + live SSE stream -> Report (.md) & Lean 4 (.lean) download
 
 # Option 2: Check CLI health & browse Zhi-Wei Sun conjecture benchmarks
 ./cforge doctor

@@ -494,17 +494,17 @@ def cmd_mcp() -> None:
 
 
 @main.command("web")
-@click.option("--host", default="127.0.0.1", show_default=True, help="Bind address (use 0.0.0.0 for remote server access).")
+@click.option("--host", default="0.0.0.0", show_default=True, help="Bind address (0.0.0.0 allows public/LAN multi-user login).")
 @click.option("--port", type=int, default=7860, show_default=True, help="HTTP port for ConjectureForge Web Studio.")
 def cmd_web(host: str, port: int) -> None:
-    """Launch the interactive ConjectureForge Web Studio (Model/API/Account Login + Limits + 1-Click Report & Lean 4 Export)."""
+    """Launch the Multi-User Zero-Trust ConjectureForge Web Studio."""
     url = f"http://127.0.0.1:{port}" if host in ("0.0.0.0", "127.0.0.1") else f"http://{host}:{port}"
     console.print(
         Panel(
-            f"[bold green]ConjectureForge Web Studio is live![/bold green]\n\n"
-            f"  • Local / Browser URL: [bold cyan]{url}[/bold cyan]\n"
-            f"  • Bind Address:        `{host}:{port}`\n"
-            f"  • Features:            Model & API Key (US/CN) | Official Gemini/ChatGPT/Claude Login | Cost & Time Caps | Live SSE + Report & `.lean` Download\n\n"
+            f"[bold green]ConjectureForge Multi-User Web Studio is live![/bold green]\n\n"
+            f"  • Browser URL:   [bold cyan]{url}[/bold cyan] (bound to `{host}:{port}`)\n"
+            f"  • Security:      PBKDF2-SHA256 Auth · AES-256-GCM Zero-Knowledge Vault · Strict Per-User Isolation · CAS AST Sandbox\n"
+            f"  • UI Controls:   4 Instant Color Themes · 1-Click 中文/EN Switch · Cost & Time Caps · Report + `.lean` Export\n\n"
             f"[dim]Press Ctrl+C to stop the server.[/dim]",
             title="ConjectureForge Web Studio",
             border_style="cyan",

@@ -28,6 +28,7 @@ from conjecture_forge.lean.workspace import LeanWorkspace
 from conjecture_forge.lean.zero_cost import ZeroCostTacticEngine
 from conjecture_forge.providers.clients import ProviderInvocationError
 from conjecture_forge.providers.router import BudgetExceededError, FrugalModelRouter
+from conjecture_forge.security import get_tenant_home, redact_secrets
 
 
 @dataclass
@@ -90,10 +91,11 @@ class ConjecturePipeline:
         self.cancel_event = cancel_event
 
     def _emit(self, logs: List[str], stage: str, msg: str) -> None:
-        entry = f"[{stage}] {msg}"
+        safe_msg = redact_secrets(msg, self.cfg.api_keys.values())
+        entry = f"[{stage}] {safe_msg}"
         logs.append(entry)
         if self.on_event:
-            self.on_event(stage, msg)
+            self.on_event(stage, safe_msg)
 
     def solve(self, target: str) -> PipelineOutcome:
         run_id = f"run_{int(time.time())}_{uuid.uuid4().hex[:6]}"
@@ -110,10 +112,11 @@ class ConjecturePipeline:
             override_budget=self.override_budget,
             cancel_event=self.cancel_event,
         )
+        owner_id = self.cfg.tenant_user_id or "local_cli"
         deep_spec, deep_model = router.resolve_tier("deep")
         fast_spec, fast_model = router.resolve_tier("fast")
         prov_summary = f"deep={deep_spec.name}:{deep_model or 'default'} | fast={fast_spec.name}:{fast_model or 'default'}"
-        self.store.create_run(run_id, conjecture_id, title, prov_summary)
+        self.store.create_run(run_id, conjecture_id, title, prov_summary, owner_user_id=owner_id)
 
         logs: List[str] = []
         self._emit(logs, "INIT", f"Target: {title} | Routing: {prov_summary}")
@@ -442,23 +445,39 @@ class ConjecturePipeline:
         logs: List[str],
         citation: str,
     ) -> PipelineOutcome:
-        verified_dir = self.lean_ws.verified_dir()
-        lean_path = verified_dir / f"{conjecture_id}.lean"
-        lean_path.write_text(final_code.strip() + "\n", encoding="utf-8")
+        clean_final_code = redact_secrets(final_code.strip(), self.cfg.api_keys.values()) + "\n"
+
+        if self.cfg.isolated_tenant_mode and self.cfg.tenant_user_id:
+            # Multi-tenant Web isolation: write artifacts ONLY inside this user's 0700 private tenant directory!
+            t_home = Path(self.cfg.tenant_home) if self.cfg.tenant_home else get_tenant_home(self.cfg.tenant_user_id)
+            art_dir = t_home / "artifacts"
+            art_dir.mkdir(parents=True, exist_ok=True)
+            lean_path = art_dir / f"{run_id}_{conjecture_id}.lean"
+            report_path = art_dir / f"{run_id}_{conjecture_id}_report.md"
+            display_lean_path = Path(f"{conjecture_id}.lean")
+            public_lean_ref = f"{conjecture_id}.lean"
+            public_report_ref = f"{conjecture_id}_report.md"
+        else:
+            verified_dir = self.lean_ws.verified_dir()
+            lean_path = verified_dir / f"{conjecture_id}.lean"
+            reports_dir = self.project_dir / "reports"
+            reports_dir.mkdir(parents=True, exist_ok=True)
+            report_path = reports_dir / f"{conjecture_id}_report.md"
+            try:
+                display_lean_path = lean_path.relative_to(self.project_dir)
+            except ValueError:
+                display_lean_path = lean_path
+            public_lean_ref = str(display_lean_path)
+            public_report_ref = str(report_path.relative_to(self.project_dir))
+
+        lean_path.write_text(clean_final_code, encoding="utf-8")
 
         for thm in ver_res.theorem_names:
             ax = ", ".join(ver_res.axioms_by_theorem.get(thm, [])) or "none (pure kernel reduction)"
             st = "proved" if (ver_res.fully_proved and audit_res.passed) else "open_hole"
-            self.store.upsert_proof_node(run_id, thm, "theorem", st, ax, final_code)
+            self.store.upsert_proof_node(run_id, thm, "theorem", st, ax, clean_final_code)
 
-        reports_dir = self.project_dir / "reports"
-        reports_dir.mkdir(parents=True, exist_ok=True)
-        report_path = reports_dir / f"{conjecture_id}_report.md"
-        try:
-            display_lean_path = lean_path.relative_to(self.project_dir)
-        except ValueError:
-            display_lean_path = lean_path
-        report_md = self._render_markdown_report(
+        raw_report_md = self._render_markdown_report(
             run_id=run_id,
             conjecture_id=conjecture_id,
             title=title,
@@ -466,13 +485,14 @@ class ConjecturePipeline:
             verdict=verdict,
             statement=statement,
             cas_report=cas_report,
-            final_code=final_code,
+            final_code=clean_final_code,
             ver_res=ver_res,
             audit_res=audit_res,
             router=router,
             lean_path=display_lean_path,
             logs=logs,
         )
+        report_md = redact_secrets(raw_report_md, self.cfg.api_keys.values())
         report_path.write_text(report_md, encoding="utf-8")
 
         led = router.ledger
@@ -487,8 +507,10 @@ class ConjecturePipeline:
             cached_tokens=led.cached_tokens,
             cost_usd=led.cost_usd,
             zero_cost_closed=led.zero_cost_holes_closed,
-            lean_file=str(lean_path),
-            report_file=str(report_path),
+            lean_file=public_lean_ref,
+            report_file=public_report_ref,
+            lean_code_text=clean_final_code,
+            report_md_text=report_md,
         )
 
         return PipelineOutcome(
@@ -498,12 +520,12 @@ class ConjecturePipeline:
             verdict=verdict,
             statement=statement,
             cas_report=cas_report.to_dict(),
-            final_lean_code=final_code,
+            final_lean_code=clean_final_code,
             verification=ver_res.to_dict(),
             audit=asdict(audit_res),
             ledger=asdict(led),
-            lean_artifact_path=str(lean_path),
-            report_path=str(report_path),
+            lean_artifact_path=public_lean_ref,
+            report_path=public_report_ref,
             report_markdown=report_md,
             elapsed_ms=elapsed_ms,
             stage_logs=logs,

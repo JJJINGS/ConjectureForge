@@ -1,7 +1,7 @@
 # ConjectureForge Formal Research Report: 奇数的素数加 2 的幂表法猜想 (n = p + 2^k) —— 深层反例猎手测试
 
 - **Conjecture ID**: `sun_prime_pow2_odd_variant`
-- **Run ID**: `run_1798117940_6ae4d3`
+- **Run ID**: `run_1798120646_62f99e`
 - **Citation / Source**: De Polignac (1849) / Z.-W. Sun prime-plus-power representation baseline
 - **Final Verdict**: **`DISPROVED_BY_LEAN_KERNEL`**
 - **Verified Lean 4 Artifact**: `lean_workspace/Verified/sun_prime_pow2_odd_variant.lean`
@@ -12,7 +12,7 @@
 ## 2. Stage 2 CAS Exploration & Counterexample Hunt
 - **Status**: `counterexample_found`
 - **Summary**: Holds for 62 consecutive odd numbers (3..125), FALSE at n = 127!
-- **Range Tested**: `Odd n in [3, 127]` (`63` cases, `588 ms`)
+- **Range Tested**: `Odd n in [3, 127]` (`63` cases, `628 ms`)
 - **Counterexample**: `{"n": 127, "candidates_n_minus_2k": {"0": 126, "1": 125, "2": 123, "3": 119, "4": 111, "5": 95, "6": 63}}`
 
 ### Discovered Mathematical Clues
@@ -82,12 +82,12 @@ theorem sun_prime_pow2_odd_variant_disproved :
 | **L0 Zero-Cost `sorry` Holes Closed** | `0` |
 | **Total Tokens (Prompt + Completion)** | `0` (`0` prefix-cached) |
 | **Estimated API Spend (USD)** | `$0.00000 / $0.50` |
-| **Wall-Clock Time** | `1.37s / 180s` |
+| **Wall-Clock Time** | `1.42s / 180s` |
 
 ## 6. Execution Trace
 - [INIT] Target: 奇数的素数加 2 的幂表法猜想 (n = p + 2^k) —— 深层反例猎手测试 | Routing: deep=offline:symbolic-engine | fast=offline:symbolic-engine
 - [STAGE 1] Loaded audited Lean 4 specification for `sun_prime_pow2_odd_variant` (0 LLM requests used).
 - [STAGE 2] Executing SymPy CAS counterexample & pattern discovery sandbox...
-- [STAGE 2] CAS Result (588ms): Holds for 62 consecutive odd numbers (3..125), FALSE at n = 127!
+- [STAGE 2] CAS Result (628ms): Holds for 62 consecutive odd numbers (3..125), FALSE at n = 127!
 - [DISPROOF] Counterexample found: {"n": 127, "candidates_n_minus_2k": {"0": 126, "1": 125, "2": 123, "3": 119, "4": 111, "5": 95, "6": 63}}. Synthesizing Lean 4 kernel disproof...
 - [STAGE 5] Lean 4 Kernel CONFIRMED DISPROOF (`sun_prime_pow2_odd_variant_disproved`) with axioms={'no_prime_pow2_for_127_le_7': ['propext', 'Classical.choice', 'Quot.sound'], 'sun_prime_pow2_odd_variant_disproved': ['propext', 'Classical.choice', 'Quot.sound']}!

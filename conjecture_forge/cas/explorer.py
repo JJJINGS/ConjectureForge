@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,7 +13,7 @@ import textwrap
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 
 @dataclass
@@ -125,8 +128,77 @@ def emit_result(
 '''
 
 
+ALLOWED_CAS_IMPORTS: Set[str] = {
+    "math",
+    "itertools",
+    "fractions",
+    "functools",
+    "collections",
+    "decimal",
+    "random",
+    "sympy",
+}
+
+FORBIDDEN_CAS_CALLS: Set[str] = {
+    "open",
+    "exec",
+    "eval",
+    "compile",
+    "__import__",
+    "input",
+    "breakpoint",
+    "globals",
+    "locals",
+    "vars",
+    "getattr",
+    "setattr",
+    "delattr",
+    "memoryview",
+}
+
+
+class CASSecurityViolation(ValueError):
+    """Raised when a CAS script attempts filesystem, network, OS, or dunder sandbox escape."""
+
+
+def validate_cas_ast(code: str) -> None:
+    """Strict AST security gate preventing arbitrary file/network/OS access in multi-tenant Web mode."""
+    tree = ast.parse(code, mode="exec")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root_mod = alias.name.split(".")[0]
+                if root_mod not in ALLOWED_CAS_IMPORTS:
+                    raise CASSecurityViolation(f"Import `{alias.name}` is not permitted in CAS math sandbox.")
+        elif isinstance(node, ast.ImportFrom):
+            root_mod = (node.module or "").split(".")[0]
+            if root_mod not in ALLOWED_CAS_IMPORTS:
+                raise CASSecurityViolation(f"Import from `{node.module}` is not permitted in CAS math sandbox.")
+        elif isinstance(node, ast.Attribute):
+            if node.attr.startswith("__"):
+                raise CASSecurityViolation(f"Dunder attribute access (`{node.attr}`) is forbidden in CAS sandbox.")
+        elif isinstance(node, ast.Name):
+            if node.id.startswith("__"):
+                raise CASSecurityViolation(f"Dunder identifier (`{node.id}`) is forbidden in CAS sandbox.")
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id in FORBIDDEN_CAS_CALLS:
+                raise CASSecurityViolation(f"Builtin `{node.func.id}()` is forbidden in CAS sandbox.")
+
+
+def _apply_child_rlimits() -> None:
+    """Applies CPU & file-write safety limits inside the child CAS process on POSIX."""
+    try:
+        import resource
+
+        # Limit file creation size to 0 bytes inside CAS sandbox (stdout pipe is unaffected)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    except Exception:
+        pass
+
+
 class CASExplorer:
-    """Executes Python + SymPy number-theoretic probes safely with hard timeouts."""
+    """Executes Python + SymPy number-theoretic probes safely with AST sandboxing, scrubbed env & hard timeouts."""
 
     def __init__(self, timeout_sec: int = 15) -> None:
         self.timeout_sec = timeout_sec
@@ -134,15 +206,42 @@ class CASExplorer:
     def run_script(self, script_code: str) -> CASReport:
         t0 = time.monotonic()
         clean_code = self._strip_code_fences(script_code)
-        full_script = f"{CAS_PRELUDE}\n\n{clean_code}\n"
+        try:
+            validate_cas_ast(clean_code)
+        except SyntaxError as exc:
+            return CASReport(
+                status="error",
+                summary=f"CAS script syntax error: {exc}",
+                elapsed_ms=int((time.monotonic() - t0) * 1000),
+                error=str(exc),
+            )
+        except CASSecurityViolation as exc:
+            return CASReport(
+                status="error",
+                summary=f"Blocked by CAS security sandbox: {exc}",
+                elapsed_ms=int((time.monotonic() - t0) * 1000),
+                error=str(exc),
+            )
 
-        with tempfile.NamedTemporaryFile("w", suffix="_cas_probe.py", delete=False, encoding="utf-8") as tf:
-            tf.write(full_script)
-            script_path = Path(tf.name)
+        full_script = f"{CAS_PRELUDE}\n\n{clean_code}\n"
+        sandbox_dir = Path(tempfile.mkdtemp(prefix="cforge_cas_"))
+        script_path = sandbox_dir / "probe.py"
+        script_path.write_text(full_script, encoding="utf-8")
+
+        # Scrubbed environment: zero server secrets or user home credentials leaked into subprocess!
+        safe_env = {
+            "PATH": "/usr/bin:/bin",
+            "PYTHONNOUSERSITE": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "HOME": str(sandbox_dir),
+        }
 
         try:
             proc = subprocess.run(
-                [sys.executable, str(script_path)],
+                [sys.executable, "-I", str(script_path)],
+                cwd=str(sandbox_dir),
+                env=safe_env,
+                preexec_fn=_apply_child_rlimits if os.name == "posix" else None,
                 capture_output=True,
                 text=True,
                 timeout=self.timeout_sec,
@@ -198,10 +297,7 @@ class CASExplorer:
                 error=str(exc),
             )
         finally:
-            try:
-                script_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            shutil.rmtree(sandbox_dir, ignore_errors=True)
 
     @staticmethod
     def _strip_code_fences(code: str) -> str:

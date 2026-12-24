@@ -125,6 +125,20 @@ PROVIDERS: Dict[str, ProviderSpec] = {
         fast_pricing_per_1m=(0.80, 0.08, 4.00),
         notes="Automatically attaches ephemeral `cache_control` blocks on static system prompts (90% cache read discount).",
     ),
+    "openrouter": ProviderSpec(
+        name="openrouter",
+        display_name="OpenRouter Cloud OAuth / API (1-Click Web Sign-In for GPT · Claude · Gemini · DeepSeek)",
+        auth_mode="api_key",
+        region="US",
+        protocol="openai_compat",
+        default_deep_model="google/gemini-2.5-pro",
+        default_fast_model="deepseek/deepseek-chat",
+        env_vars=["OPENROUTER_API_KEY"],
+        default_base_url="https://openrouter.ai/api/v1",
+        deep_pricing_per_1m=(1.25, 0.31, 10.00),
+        fast_pricing_per_1m=(0.27, 0.07, 1.10),
+        notes="Supports true 1-click browser OAuth2 PKCE login on public multi-user websites without sharing host credentials.",
+    ),
     # -------------------------------------------------------------------------
     # 3. Chinese Model APIs (国模全套原生支持)
     # -------------------------------------------------------------------------
@@ -266,6 +280,11 @@ def resolve_provider_name(name: str) -> str:
 
 
 def resolve_api_key(spec: ProviderSpec, cfg: ForgeConfig) -> Optional[str]:
+    # In isolated multi-tenant Web mode, NEVER leak server environment variables!
+    if cfg.isolated_tenant_mode:
+        stored = cfg.api_keys.get(spec.name, "").strip()
+        return stored or None
+
     for env_var in spec.env_vars:
         val = os.environ.get(env_var, "").strip()
         if val:
@@ -281,7 +300,7 @@ def resolve_api_key(spec: ProviderSpec, cfg: ForgeConfig) -> Optional[str]:
 
 
 def resolve_base_url(spec: ProviderSpec, cfg: ForgeConfig) -> str:
-    if spec.name == "custom" and os.environ.get("CUSTOM_API_BASE"):
+    if not cfg.isolated_tenant_mode and spec.name == "custom" and os.environ.get("CUSTOM_API_BASE"):
         return os.environ["CUSTOM_API_BASE"].rstrip("/")
     if spec.name in cfg.base_urls and cfg.base_urls[spec.name].strip():
         return cfg.base_urls[spec.name].strip().rstrip("/")
@@ -314,32 +333,32 @@ def find_cli_binary(spec: ProviderSpec, cfg: ForgeConfig) -> Optional[str]:
 
 
 def check_cli_auth_hint(spec: ProviderSpec, cfg: ForgeConfig) -> tuple[bool, str]:
-    """Non-intrusive check whether an official login CLI appears installed & has local session state."""
+    """Non-intrusive check whether an official login CLI appears installed & has session state in the active home."""
     binary = find_cli_binary(spec, cfg)
     if not binary:
-        return False, f"`{spec.cli_binary}` CLI not installed (install via `{spec.cli_install_cmd}`)"
+        return False, f"`{spec.cli_binary}` CLI not installed (`{spec.cli_install_cmd}`)"
 
-    home = Path.home()
+    # In multi-tenant mode, inspect ONLY this user's isolated 0700 tenant sandbox home, NEVER host owner's home!
+    home = Path(cfg.tenant_home) if (cfg.isolated_tenant_mode and cfg.tenant_home) else Path.home()
     if spec.protocol == "gemini_cli":
         gdir = home / ".gemini"
         oauth_files = [
             gdir / "oauth_creds.json",
             gdir / "google_accounts.json",
-            gdir / "settings.json",
         ]
         if any(p.exists() for p in oauth_files):
-            return True, f"CLI `{binary}` ready (detected `~/.gemini` profile)"
-        return True, f"CLI `{binary}` installed (run `cforge auth login gemini` or `gemini` to confirm Google login)"
+            return True, "Authenticated in isolated account sandbox"
+        return True, "CLI available (not signed in for this account yet)"
 
     if spec.protocol == "codex_cli":
         cdir = home / ".codex"
-        if (cdir / "auth.json").exists() or cdir.exists():
-            return True, f"CLI `{binary}` ready (detected `~/.codex` profile)"
-        return True, f"CLI `{binary}` installed (run `codex login` to sign in with ChatGPT)"
+        if (cdir / "auth.json").exists():
+            return True, "Authenticated in isolated account sandbox"
+        return True, "CLI available (not signed in for this account yet)"
 
     if spec.protocol == "claude_cli":
-        if (home / ".claude.json").exists() or (home / ".claude").exists():
-            return True, f"CLI `{binary}` ready (detected Claude Code profile)"
-        return True, f"CLI `{binary}` installed (run `claude login` to sign in with Claude)"
+        if (home / ".claude.json").exists() or (home / ".claude" / ".credentials.json").exists():
+            return True, "Authenticated in isolated account sandbox"
+        return True, "CLI available (not signed in for this account yet)"
 
     return True, f"CLI `{binary}` installed"

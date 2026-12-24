@@ -54,6 +54,11 @@ class ForgeConfig:
     bounded_certificate_n: int = 40
     budget: BudgetPolicy = field(default_factory=BudgetPolicy)
 
+    # Multi-tenant security isolation flags (transient, never persisted to global config)
+    isolated_tenant_mode: bool = False
+    tenant_user_id: str = ""
+    tenant_home: str = ""
+
     @classmethod
     def config_path(cls) -> Path:
         DEFAULT_HOME.mkdir(parents=True, exist_ok=True)
@@ -135,7 +140,10 @@ class ForgeConfig:
     def save(self) -> Path:
         path = self.config_path()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False), encoding="utf-8")
+        data = asdict(self)
+        for transient_key in ("isolated_tenant_mode", "tenant_user_id", "tenant_home"):
+            data.pop(transient_key, None)
+        path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         try:
             os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
         except OSError:

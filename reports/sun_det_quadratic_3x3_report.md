@@ -1,7 +1,7 @@
 # ConjectureForge Formal Research Report: 孙智伟二次型行列式整除恒等式 D₃(c, d) = -4cd
 
 - **Conjecture ID**: `sun_det_quadratic_3x3`
-- **Run ID**: `run_1798117919_bd8479`
+- **Run ID**: `run_1798120625_414ab6`
 - **Citation / Source**: Z.-W. Sun, On some determinants with Legendre symbol entries, J. Number Theory / arXiv:1308.2900
 - **Final Verdict**: **`PROVED_BY_LEAN_KERNEL`**
 - **Verified Lean 4 Artifact**: `lean_workspace/Verified/sun_det_quadratic_3x3.lean`
@@ -12,7 +12,7 @@
 ## 2. Stage 2 CAS Exploration & Counterexample Hunt
 - **Status**: `identity_confirmed`
 - **Summary**: Exact symbolic 3x3 determinant computed: det(M) = -4*c*d
-- **Range Tested**: `All c, d in Z (exact symbolic expansion)` (`1` cases, `670 ms`)
+- **Range Tested**: `All c, d in Z (exact symbolic expansion)` (`1` cases, `681 ms`)
 - **Counterexample**: `None`
 
 ### Discovered Mathematical Clues
@@ -55,13 +55,13 @@ theorem sun_det3_divisible_by_4 (c d : Int) :
 | **L0 Zero-Cost `sorry` Holes Closed** | `1` |
 | **Total Tokens (Prompt + Completion)** | `0` (`0` prefix-cached) |
 | **Estimated API Spend (USD)** | `$0.00000 / $0.50` |
-| **Wall-Clock Time** | `3.84s / 180s` |
+| **Wall-Clock Time** | `3.88s / 180s` |
 
 ## 6. Execution Trace
 - [INIT] Target: 孙智伟二次型行列式整除恒等式 D₃(c, d) = -4cd | Routing: deep=offline:symbolic-engine | fast=offline:symbolic-engine
 - [STAGE 1] Loaded audited Lean 4 specification for `sun_det_quadratic_3x3` (0 LLM requests used).
 - [STAGE 2] Executing SymPy CAS counterexample & pattern discovery sandbox...
-- [STAGE 2] CAS Result (670ms): Exact symbolic 3x3 determinant computed: det(M) = -4*c*d
+- [STAGE 2] CAS Result (681ms): Exact symbolic 3x3 determinant computed: det(M) = -4*c*d
 - [STAGE 4 [L0]] Running 0-token Lean 4 symbolic tactic sweep before touching LLM quota...
 - [STAGE 4 [L0]] Closed 1/1 `sorry` holes for 0 tokens via ['L0:auto']!
 - [STAGE 5] Theorem completely proved by L0 Symbolic Engine + CAS with 0 LLM requests!

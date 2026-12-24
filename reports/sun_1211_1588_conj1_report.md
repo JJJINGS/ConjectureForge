@@ -1,7 +1,7 @@
 # ConjectureForge Formal Research Report: 孙智伟双素数表法开放猜想 (arXiv:1211.1588, Conjecture 1(i))
 
 - **Conjecture ID**: `sun_1211_1588_conj1`
-- **Run ID**: `run_1798117942_3eb68d`
+- **Run ID**: `run_1798120647_4ad555`
 - **Citation / Source**: Z.-W. Sun, Conjectures on representations involving primes, arXiv:1211.1588, Conjecture 1(i)
 - **Final Verdict**: **`PARTIAL_PROGRESS_WITH_BOUNDED_CERTIFICATE`**
 - **Verified Lean 4 Artifact**: `lean_workspace/Verified/sun_1211_1588_conj1.lean`
@@ -12,7 +12,7 @@
 ## 2. Stage 2 CAS Exploration & Counterexample Hunt
 - **Status**: `verified_up_to_bound`
 - **Summary**: Verified TRUE for all 1 <= n <= 2000 (0 counterexamples)
-- **Range Tested**: `1 <= n <= 2000` (`2000` cases, `3824 ms`)
+- **Range Tested**: `1 <= n <= 2000` (`2000` cases, `3762 ms`)
 - **Counterexample**: `None`
 
 ### Discovered Mathematical Clues
@@ -70,13 +70,13 @@ theorem sun_1211_1588_conj1_verified_up_to_35 :
 | **L0 Zero-Cost `sorry` Holes Closed** | `0` |
 | **Total Tokens (Prompt + Completion)** | `0` (`0` prefix-cached) |
 | **Estimated API Spend (USD)** | `$0.00000 / $0.50` |
-| **Wall-Clock Time** | `7.04s / 180s` |
+| **Wall-Clock Time** | `6.99s / 180s` |
 
 ## 6. Execution Trace
 - [INIT] Target: 孙智伟双素数表法开放猜想 (arXiv:1211.1588, Conjecture 1(i)) | Routing: deep=offline:symbolic-engine | fast=offline:symbolic-engine
 - [STAGE 1] Loaded audited Lean 4 specification for `sun_1211_1588_conj1` (0 LLM requests used).
 - [STAGE 2] Executing SymPy CAS counterexample & pattern discovery sandbox...
-- [STAGE 2] CAS Result (3824ms): Verified TRUE for all 1 <= n <= 2000 (0 counterexamples)
+- [STAGE 2] CAS Result (3762ms): Verified TRUE for all 1 <= n <= 2000 (0 counterexamples)
 - [STAGE 4 [L0]] Running 0-token Lean 4 symbolic tactic sweep before touching LLM quota...
 - [STAGE 5 [CERT]] Open conjecture / budget boundary reached: generating machine-checked Lean 4 Bounded Horizon Certificate (n <= 35) + structural lemmas...
 - [STAGE 5 [CERT]] Kernel-verified bounded theorem `sun_1211_1588_conj1_verified_up_to_35` (0 `sorry`, axioms={'even_gt_two_not_prime_mod2': ['propext', 'Quot.sound'], 'sun_1211_1588_conj1_verified_up_to_35': ['propext', 'Classical.choice', 'Quot.sound']})!

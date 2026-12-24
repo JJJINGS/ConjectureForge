@@ -1,7 +1,7 @@
 # ConjectureForge Formal Research Report: 孙智伟二次型矩阵高阶秩坍缩定理 D₄(c, d) = 0
 
 - **Conjecture ID**: `sun_det_quadratic_rank_collapse`
-- **Run ID**: `run_1798117923_a1b94c`
+- **Run ID**: `run_1798120629_98bba3`
 - **Citation / Source**: Z.-W. Sun, arXiv:1308.2900 & Krachun-Petrov-Sun-Vsemirnov determinant rank factorization
 - **Final Verdict**: **`PROVED_BY_LEAN_KERNEL`**
 - **Verified Lean 4 Artifact**: `lean_workspace/Verified/sun_det_quadratic_rank_collapse.lean`
@@ -12,7 +12,7 @@
 ## 2. Stage 2 CAS Exploration & Counterexample Hunt
 - **Status**: `identity_confirmed`
 - **Summary**: Symbolic 4x4 determinant simplifies identically to 0
-- **Range Tested**: `All c, d in Z (symbolic rank factorization)` (`1` cases, `683 ms`)
+- **Range Tested**: `All c, d in Z (symbolic rank factorization)` (`1` cases, `700 ms`)
 - **Counterexample**: `None`
 
 ### Discovered Mathematical Clues
@@ -69,13 +69,13 @@ theorem sun_det4_quadratic_zero (c d : Int) :
 | **L0 Zero-Cost `sorry` Holes Closed** | `5` |
 | **Total Tokens (Prompt + Completion)** | `0` (`0` prefix-cached) |
 | **Estimated API Spend (USD)** | `$0.00000 / $0.50` |
-| **Wall-Clock Time** | `13.73s / 180s` |
+| **Wall-Clock Time** | `12.90s / 180s` |
 
 ## 6. Execution Trace
 - [INIT] Target: 孙智伟二次型矩阵高阶秩坍缩定理 D₄(c, d) = 0 | Routing: deep=offline:symbolic-engine | fast=offline:symbolic-engine
 - [STAGE 1] Loaded audited Lean 4 specification for `sun_det_quadratic_rank_collapse` (0 LLM requests used).
 - [STAGE 2] Executing SymPy CAS counterexample & pattern discovery sandbox...
-- [STAGE 2] CAS Result (683ms): Symbolic 4x4 determinant simplifies identically to 0
+- [STAGE 2] CAS Result (700ms): Symbolic 4x4 determinant simplifies identically to 0
 - [STAGE 4 [L0]] Running 0-token Lean 4 symbolic tactic sweep before touching LLM quota...
 - [STAGE 4 [L0]] Closed 5/5 `sorry` holes for 0 tokens via ['L0:auto', 'L0:auto', 'L0:auto', 'L0:auto', 'L0:auto']!
 - [STAGE 5] Theorem completely proved by L0 Symbolic Engine + CAS with 0 LLM requests!
